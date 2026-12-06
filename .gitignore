@@ -79,3 +79,6 @@ fire-os-cleanup.md
 
 # Installed agent skills (ui-ux-pro-max CLI; reinstall with `uipro init --ai opencode`)
 .opencode/
+
+worker/.dev.vars
+
