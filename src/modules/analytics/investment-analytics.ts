@@ -72,8 +72,8 @@ function validConstituents(value: Record<string, number> | undefined): value is 
 }
 
 export function fundOverlap(holdings: readonly AnalyticsHolding[]): FundOverlapAnalysis {
-  const funds = holdings.filter(holding => holding.fundId);
-  if (funds.some(holding => !validHolding(holding))) return { status: 'unavailable', rows: [], missingCount: 0 };
+  const funds = holdings.filter(holding => holding.fundId && validHolding(holding));
+  if (!holdings.length || funds.length === 0) return { status: 'unavailable', rows: [], missingCount: 0 };
   const missingCount = funds.filter(holding => !validConstituents(holding.constituents)).length;
   const rows: FundOverlapRow[] = [];
   for (let leftIndex = 0; leftIndex < funds.length; leftIndex++) {
@@ -106,7 +106,7 @@ export function expenseRatio(holdings: readonly AnalyticsHolding[]): ExpenseRati
 export function riskMetrics(points: readonly HistoricalPoint[]): RiskAnalysis {
   if (points.length < 2) return { status: 'insufficient-data', observations: points.length, annualizedVolatility: null, maxDrawdown: null };
   const parsed = points.map(point => ({ ...point, time: Date.parse(point.date) }));
-  if (parsed.some(point => !Number.isFinite(point.time) || !Number.isFinite(point.value) || point.value <= 0) || parsed.some((point, index) => index > 0 && point.time <= parsed[index - 1].time)) return { status: 'unavailable', observations: 0, annualizedVolatility: null, maxDrawdown: null };
+  if (parsed.some(point => !Number.isFinite(point.time) || !Number.isFinite(point.value) || point.value <= 0) || parsed.some((point, index) => index > 0 && point.time <= parsed[index - 1].time)) return { status: 'unavailable', observations: points.length, annualizedVolatility: null, maxDrawdown: null };
   const returns = parsed.slice(1).map((point, index) => point.value / parsed[index].value - 1);
   const mean = returns.reduce((sum, value) => sum + value, 0) / returns.length;
   const variance = returns.reduce((sum, value) => sum + (value - mean) ** 2, 0) / returns.length;
