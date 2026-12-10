@@ -89,7 +89,12 @@ const MARKET_MAX_UPSTREAM_BYTES = 2_000_000;
 const YAHOO_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 const NIFTY_HISTORY_MAX_POINTS = 1260;
-const MARKET_TTL_SECONDS = { nifty: 3600, currency: 86400, quote: 900 } as const;
+const MARKET_TTL_SECONDS = { nifty: 3600, currency: 86400, quote: 900, nav: 4 * 3600 } as const;
+// api.mfapi.in sends no Access-Control-Allow-Origin, so browsers cannot call it
+// directly (verified live 2026-12-11, local + production origins). Proxy it the
+// same way as Yahoo above; the payload shape passes through unchanged.
+const MFAPI_BASE = 'https://api.mfapi.in/mf';
+const MFAPI_TIMEOUT_MS = 25_000;
 const MARKET_CACHE_ORIGIN = 'https://fire-os-market.internal';
 
 interface MarketCache {
@@ -187,6 +192,19 @@ async function loadCurrency(from: string, to: string): Promise<{ source: string;
   return { source: 'Yahoo Finance', data: { from, to, rate } };
 }
 
+async function loadNav(schemeCode: string): Promise<{ source: string; data: Record<string, unknown> }> {
+  const response = await fetch(`${MFAPI_BASE}/${schemeCode}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(MFAPI_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`MFAPI returned HTTP ${response.status}`);
+  const text = await response.text();
+  if (text.length > MARKET_MAX_UPSTREAM_BYTES) throw new Error('MFAPI response too large');
+  const payload = JSON.parse(text) as { data?: unknown };
+  if (!payload || !Array.isArray(payload.data) || payload.data.length === 0) throw new Error('unexpected MFAPI payload');
+  return { source: 'api.mfapi.in', data: payload as Record<string, unknown> };
+}
+
 async function loadQuote(symbol: string): Promise<{ source: string; data: Record<string, unknown> }> {
   const result = yahooResult(await fetchYahooJson(`${encodeURIComponent(symbol)}?interval=1d&range=1d`));
   const price = finitePositive(result?.meta?.regularMarketPrice);
@@ -282,6 +300,13 @@ async function handleMarket(request: Request, env: Env, url: URL): Promise<Respo
         return json({ error: 'from and to must be 3-letter currency codes' }, 400, request, env);
       }
       return json(await serveMarket(url, cache, MARKET_TTL_SECONDS.currency, () => loadCurrency(from, to)), 200, request, env);
+    }
+    if (url.pathname.startsWith('/api/market/nav/')) {
+      const schemeCode = url.pathname.slice('/api/market/nav/'.length).trim();
+      if (!/^\d{1,10}$/.test(schemeCode)) {
+        return json({ error: 'schemeCode must be numeric' }, 400, request, env);
+      }
+      return json(await serveMarket(url, cache, MARKET_TTL_SECONDS.nav, () => loadNav(schemeCode)), 200, request, env);
     }
     if (url.pathname === '/api/market/quote') {
       const symbol = (url.searchParams.get('symbol') || '').trim();

@@ -219,9 +219,12 @@ creates external financial connections or orders.
 
 ## Data and calculation flows
 
-Market clients live in `src/modules/api/`. Mutual fund NAV calls MFAPI directly
-(four-hour cache, in-flight dedupe, 30s timeout, stale-cache fallback). Nifty,
-FX and ESOP quotes call the Worker `/api/market/*` endpoints, so the browser
+Market clients live in `src/modules/api/`. Mutual fund NAV and NAV history go
+through the Worker `/api/market/nav/{schemeCode}` proxy (api.mfapi.in sends no
+CORS headers, so direct browser calls fail — verified live 2026-12-11; direct
+MFAPI is only the no-Worker fallback): four-hour caches, in-flight dedupe,
+30s timeout, stale-cache fallback. Nifty,
+FX and ESOP quotes also call the Worker `/api/market/*` endpoints, so the browser
 needs no public CORS proxy or compiled key. Nifty uses a
 one-hour client cache then manual entry; FX caches for 24h and treats
 same-currency conversion as identity; ESOP quotes cache for 15 minutes in memory

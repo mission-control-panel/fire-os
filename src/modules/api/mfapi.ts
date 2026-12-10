@@ -13,6 +13,7 @@ import type {
   MFAPIResponse,
 } from '../../types/api';
 import { CONFIG } from '../../lib/config';
+import { workerUrl } from './worker';
 
 const logger = getLogger();
 
@@ -25,6 +26,18 @@ const inFlightRequests: Map<string, Promise<number | null>> = new Map();
 // Constants
 const MFAPI_BASE_URL = CONFIG.api.mfapiBaseUrl;
 const NAV_CACHE_TTL = CONFIG.cacheTtl.nav;
+
+/**
+ * NAV endpoint. api.mfapi.in sends no CORS headers, so direct browser calls fail
+ * (verified live 2026-12-11). When the Worker is configured, proxy through it
+ * (`/api/market/nav/:code`, same payload shape); direct MFAPI is the fallback
+ * for environments without a Worker URL.
+ */
+function navUrl(schemeCode: string): string {
+  return import.meta.env.VITE_ASSISTANT_API_URL?.trim()
+    ? workerUrl(`/api/market/nav/${schemeCode}`)
+    : `${MFAPI_BASE_URL}/${schemeCode}`;
+}
 
 function cacheStatus(timestamp: string): MarketDataStatus {
   return Date.now() - new Date(timestamp).getTime() < NAV_CACHE_TTL ? 'cache-fresh' : 'stale';
@@ -61,7 +74,7 @@ export async function fetchNAV(schemeCode: string): Promise<number | null> {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000);
 
-      const response = await fetch(`${MFAPI_BASE_URL}/${schemeCode}`, {
+      const response = await fetch(navUrl(schemeCode), {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
@@ -266,7 +279,7 @@ export async function fetchNAVHistory(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 30000);
 
-    const response = await fetch(`${MFAPI_BASE_URL}/${schemeCode}`, {
+    const response = await fetch(navUrl(schemeCode), {
       method: 'GET',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,

@@ -120,12 +120,12 @@ remain separate documents to control state document size.
 
 | Feature | Request | Cache/fallback | Source |
 | --- | --- | --- | --- |
-| Mutual fund NAV | `GET https://api.mfapi.in/mf/{schemeCode}`; parses first `data[]` NAV | 4h; in-flight dedupe, 30s timeout, stale value on failure | `src/modules/api/mfapi.ts` |
+| Mutual fund NAV | `GET {VITE_ASSISTANT_API_URL}/api/market/nav/{schemeCode}` (Worker → MFAPI; direct MFAPI only when no Worker URL is configured, and browsers cannot call it — no CORS headers); parses first `data[]` NAV | Client 4h + Worker 4h Cache-API TTL; in-flight dedupe, 30s timeout, stale value on failure | `src/modules/api/mfapi.ts` |
 | Nifty 50 | `GET {VITE_ASSISTANT_API_URL}/api/market/nifty` (Worker → Yahoo `^NSEI` `range=5y`) | Client 1h cache; Worker 1h Cache-API TTL with stale fallback; manual entry when unavailable | `src/modules/api/nifty.ts` |
 | FX | `GET {VITE_ASSISTANT_API_URL}/api/market/currency?from=&to=` (Worker → Yahoo `{FROM}{TO}=X`) | 24h; stale cached rate fallback; manual rate helper | `src/modules/api/currency.ts` |
 | ESOP quote | `GET {VITE_ASSISTANT_API_URL}/api/market/quote?symbol=` (Worker → Yahoo `{symbol}` daily) | 15m memory + localStorage; in-flight request dedupe | `src/modules/api/esop.ts` |
 | Nifty history | `GET {VITE_ASSISTANT_API_URL}/api/market/nifty` (`range=5y`; client window cuts) | 24h bounded history cache; provider clamp 5y | `src/modules/api/nifty.ts` |
-| NAV history | MFAPI `GET https://api.mfapi.in/mf/{schemeCode}` full-life series, 30s timeout | 24h bounded history cache | `src/modules/api/mfapi.ts` |
+| NAV history | Same Worker NAV proxy; full-life MFAPI series passthrough, 30s timeout | 24h bounded history cache | `src/modules/api/mfapi.ts` |
 | Assistant | `POST {VITE_ASSISTANT_API_URL}/api/assistant/query` | no response cache | Worker; see [AI](ai.md) |
 
 Nifty, FX and ESOP quotes are fetched through the Worker `/api/market/*`
