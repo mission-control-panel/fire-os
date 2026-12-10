@@ -482,7 +482,15 @@ INR amount. This refresh is separate from detailed grant/vesting fields in
 
 ### CAS PDF import (exact flow)
 
-1. Hidden file input accepts `.pdf`; `parseCASPDF()` uses FileReader to load an
+0. **Guided MF Central refresh (optional entry):** "Refresh via MF Central"
+   (`#mf-central-refresh-btn`) opens `https://app.mfcentral.com/investor/signin`
+   in a new tab. Authentication and CAS download happen only there; the user
+   returns and uses step 1. No stable CAS deep-link is assumed (the MF Central
+   SPA answers every path identically — FIRE26-25). The panel shows the last
+   import and recent history from `casImports`; the dashboard data-trust panel
+   shows the same freshness (`#cas-freshness-value`).
+1. Hidden file input accepts `.pdf` (validated ≤10 MB, non-empty);
+   `extractCASItems()` uses FileReader to load an
    ArrayBuffer and loads local `/pdfjs/pdf.min.js` + worker assets on demand.
 2. PDF.js extracts each non-empty text item with page/x/y coordinates. Parser
    groups text into rows within 2 y-units; page 1 is searched for uppercase
@@ -494,15 +502,31 @@ INR amount. This refresh is separate from detailed grant/vesting fields in
    date and percent strings are parsed separately. Parenthesized amounts become
    negative. Empty 0-unit/0-market-value rows are discarded; duplicates keyed
    by identifier+scheme name keep the last row.
-4. UI previews investor name/PAN, SOA fund units/invested/current values, and
+4. `cas-refresh.ts` detects Summary vs Detailed CAS. Detailed statements get a
+   best-effort transaction parse (date + Purchase/Redemption/Dividend keyword +
+   amount + units); unparseable rows are counted as unsupported diagnostics.
+   A password-protected PDF triggers one in-memory password prompt — the
+   password is never persisted, logged, or uploaded. Reconciliation lists
+   funds absent from the statement (kept unchanged) and blocks confirmation
+   when the statement is older than the last imported one. UI previews
+   investor name/PAN, SOA fund units/invested/current values, and
    demat holdings marked not imported because the summary lacks ISIN. This is a
    confirmation preview, not a write.
-5. Confirm clears all existing SIP and demat records, then imports SOA rows as
-   `sipN` with parsed fund name, units, NAV date month (or current month),
-   monthlyAmount 0 and optional invested value as costBasis. Demat rows with
-   positive units become entries keyed from identifier (or normalized name),
-   `isin: ''`, parsed name/quantity/currentValue. It closes and re-renders; toast
-   says click Save to sync to cloud. Cancel discards pending parsed result.
+5. Confirm **merges** into the existing SIP and demat collections; it never
+   deletes records the statement does not mention. `planCasImport` matches SIPs
+   by normalized fund name: matched funds keep their `monthlyAmount`,
+   `startDate` and `costBasis` and only take the statement's units; new funds are
+   added as `sipN`, and absent funds are untouched. New SIPs use the parsed fund
+   name, units, NAV date month (or current month), monthlyAmount 0 and optional
+   invested value as costBasis. Demat rows with positive units are merged by
+   normalized name, preserving an existing ISIN, otherwise `isin: ''` with parsed
+   name/quantity/currentValue. Commit runs through `applyPortfolioCsvImport` in
+   `'merge'` mode, which awaits `portfolio.save()` before mutating in-memory
+   state, so a failed save leaves the prior portfolio intact. The same commit
+   appends a metadata-only `casImports` record (hash-deduped, bounded to 20)
+   and, for Detailed CAS, merges transactions into the canonical ledger
+   (`mergeCasTransactions`, dedup-key idempotent). It closes and
+   re-renders; toast reports `CAS imported`. Cancel discards pending parsed result.
 
 ### Backups and undo
 

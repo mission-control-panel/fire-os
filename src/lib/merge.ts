@@ -19,7 +19,7 @@ const SECTION_FIELDS: Record<PortfolioSection, Array<keyof PersistedPortfolioDat
     'goals',
     'fundBuckets',
     'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses',
-    'netWorthHistory', 'completedActions', 'achievedMilestones', 'transactionLedger',
+    'netWorthHistory', 'completedActions', 'achievedMilestones', 'transactionLedger', 'casImports',
   ],
   insurance: ['insurance'],
   esop: ['esopDetails', 'liquidationRules'],

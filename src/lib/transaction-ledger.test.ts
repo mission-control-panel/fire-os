@@ -101,7 +101,8 @@ describe('transaction ledger', () => {
   });
 
   it('keeps unknown cost provenance explicit', () => {
-    const { dedupKey: _dedupKey, ...opening } = purchase('opening');
+    const { dedupKey, ...opening } = purchase('opening');
+    void dedupKey;
     const preview = previewLedgerImport([{ ...opening, type: 'opening_balance', amountPaise: 0, costProvenance: 'unknown' }]);
     const { ledger } = applyLedgerImport(createTransactionLedger(), preview, 'merge');
     expect(reconcileLedger(ledger)[0].costProvenance).toBe('unknown');

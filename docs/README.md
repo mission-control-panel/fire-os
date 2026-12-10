@@ -241,6 +241,22 @@ npx firebase-tools deploy --only hosting,firestore:rules,firestore:indexes
 Firebase Functions are not used. The Spark plan does not include Functions,
 and the production Assistant runs on the Cloudflare Worker.
 
+### Rollback runbook (manual, in this order)
+
+There is no automated rollback in CI; recovery is manual. Record the release
+SHA and the previousGood SHA before every deploy.
+
+1. **Hosting:** `npx firebase-tools hosting:rollback` (reverts to the previous
+   Hosting release), then hard-refresh and smoke-check `/` and `/dashboard`.
+2. **Firestore rules:** `git checkout <previousGood> -- firestore.rules firestore.indexes.json`,
+   run `npm run test:rules:emulator`, then
+   `npx firebase-tools deploy --only firestore:rules,firestore:indexes`.
+3. **Worker:** redeploy the previous Worker version:
+   `git checkout <previousGood> -- worker shared && npm run deploy:worker`,
+   then probe `/api/market/*` and the assistant endpoint.
+4. Verify: `npm run check` on the reverted tree, deployed-rules comparison
+   (FIRE26-23), and a signed-in write smoke test before announcing recovery.
+
 ## Troubleshooting
 
 - **Google auth blocked:** hard refresh, confirm Hosting CSP and COOP headers,

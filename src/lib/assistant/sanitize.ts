@@ -12,6 +12,7 @@ import type { NiftyData } from '../../types/api';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { projectDefaultRetirement } from '../../modules/retirement/retirement-engine';
 import { portfolioSafetyReport } from '../../modules/financial-safety/safety-engine';
+import { ASSISTANT_TOOL_NAMES, runAssistantTool } from './tools';
 
 export type BalanceRange = '<1L' | '1–5L' | '5–25L' | '25L–1Cr' | '1Cr+';
 
@@ -77,6 +78,10 @@ export interface SanitizedContext {
     annualExpenses: BalanceRange;
     fiTarget: BalanceRange;
   };
+  /** Deterministic read-only tools whose engines ground this context (FIRE26-21). */
+  deterministicTools: string[];
+  goalStatuses: string[];
+  insuranceGap: { termGapRange: BalanceRange; healthGapRange: BalanceRange };
   /** Whether exact context is included in this request. */
   sendExact: boolean;
   exact?: ExactContext;
@@ -222,6 +227,12 @@ export function buildContextSummary(
       annualExpenses: bucketBalance(annualExpenses),
       fiTarget: bucketBalance(fiTarget),
     },
+    deterministicTools: [...ASSISTANT_TOOL_NAMES],
+    goalStatuses: ((runAssistantTool(state, 'goals_progress').data.goals as Array<{ status?: string }> | undefined) ?? []).map((g) => g.status ?? 'missing-data'),
+    insuranceGap: (() => {
+      const d = runAssistantTool(state, 'insurance_gap').data;
+      return { termGapRange: bucketBalance(Number(d.termGap ?? 0)), healthGapRange: bucketBalance(Number(d.healthGap ?? 0)) };
+    })(),
     sendExact,
   };
 
