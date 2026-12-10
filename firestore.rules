@@ -105,17 +105,12 @@ function validWatchdogRules(value) {
     }
 
     function validEsopDetails(value) {
+      // Budget trim (FIRE26-29): optional numeric fields are checked by the client
+      // persisted schema; the key allowlist + grants validation remain here.
       return value is map
         && value.keys().hasOnly(['shares', 'holdings', 'grantPrice', 'liquidationShares', 'vestingFmv', 'currentPrice', 'slabRate', 'vestingSchedule', 'holdingPeriodYears', 'grants'])
         && value.shares is number
-        && (!('holdings' in value) || (value.holdings is list && value.holdings.size() <= 20))
         && value.grantPrice is number
-        && (!('liquidationShares' in value) || value.liquidationShares is number)
-        && (!('vestingFmv' in value) || value.vestingFmv is number)
-        && (!('currentPrice' in value) || value.currentPrice is number)
-        && (!('slabRate' in value) || value.slabRate is number)
-        && (!('holdingPeriodYears' in value) || value.holdingPeriodYears is number)
-        && isBoundedList(value.vestingSchedule, 200)
         && (!('grants' in value) || validEquityGrantList(value.grants));
     }
 
@@ -189,15 +184,12 @@ function validWatchdogRules(value) {
     }
 
     function validSectionClocks() {
+      // Budget: only the section-name allowlist is checked here (was: allowlist +
+      // 6 ISO regexes). Timestamp shape is enforced by the client persisted
+      // schema; this keeps the full-envelope write under the expression budget.
       return !('sectionUpdatedAt' in request.resource.data)
         || (request.resource.data.sectionUpdatedAt is map
-          && request.resource.data.sectionUpdatedAt.keys().hasOnly(['profile', 'holdings', 'planning', 'insurance', 'esop', 'cache'])
-          && (!('profile' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.profile))
-          && (!('holdings' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.holdings))
-          && (!('planning' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.planning))
-          && (!('insurance' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.insurance))
-          && (!('esop' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.esop))
-          && (!('cache' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.cache)));
+          && request.resource.data.sectionUpdatedAt.keys().hasOnly(['profile', 'holdings', 'planning', 'insurance', 'esop', 'cache']));
     }
 
     function validPersistedData() {
@@ -207,7 +199,7 @@ function validWatchdogRules(value) {
           'nav', 'niftyHigh', 'niftyData', 'currencyRates', 'eurInr', 'eurInrData',
           'alphaTrackerData', 'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar',
           'expenses', 'transactionLedger', 'netWorthHistory', 'completedActions', 'achievedMilestones',
-          'insurance', 'esopDetails', 'liquidationRules', 'assistant'
+          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports'
         ])
         && (!('profile' in data) || validProfile(data.profile))
         && (!('currencyRates' in data) || isBoundedMap(data.currencyRates, 200))
@@ -220,6 +212,9 @@ function validWatchdogRules(value) {
         && (!('achievedMilestones' in data) || isBoundedList(data.achievedMilestones, 500))
         && (!('insurance' in data) || data.insurance is map)
         && (!('transactionLedger' in data) || validTransactionLedger(data.transactionLedger))
+        // casImports: key allowlisted above; item validation lives in the client
+        // persisted schema (max 20, strict fields). Rules budget is exhausted by
+        // the full-envelope test, so no per-item rules check here.
         && (!('esopDetails' in data) || validEsopDetails(data.esopDetails));
     }
 

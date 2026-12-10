@@ -66,6 +66,7 @@ export interface PortfolioData {
   insurance?: FireOSState['insurance'];
   esopDetails?: FireOSState['esopDetails'];
   liquidationRules?: FireOSState['liquidationRules'];
+  casImports?: FireOSState['casImports'];
 }
 
 /** Fields persisted in Firestore; auth and runtime synchronization state stay local. */
@@ -128,7 +129,7 @@ const persistedFields = new Set<keyof PortfolioData | 'assistant'>([
   'goals',
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
 ]);
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {

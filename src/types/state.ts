@@ -171,6 +171,28 @@ export interface EsopDetails {
   grants?: EquityGrant[];
 }
 
+export type CasStatementKind = 'SUMMARY' | 'DETAILED' | 'UNKNOWN';
+
+/** Metadata-only CAS import record. Never holds the PDF, its password, or investor PII. */
+export interface CasImportRecord {
+  id: string;
+  source: 'MFCENTRAL' | 'MANUAL';
+  kind: CasStatementKind;
+  asOnDate: string;
+  importedAt: string;
+  parserVersion: string;
+  fileSha256?: string;
+  fileSize: number;
+  holdingCount: number;
+  transactionCount: number;
+  added: number;
+  updated: number;
+  untouched: number;
+  status: 'COMPLETED';
+}
+
+export const MAX_CAS_IMPORTS = 20;
+
 /** Complete global application state */
 export interface FireOSState {
   // User Profile
@@ -272,6 +294,8 @@ export interface FireOSState {
      */
     sendExactFigures: boolean;
   };
+  /** Bounded CAS import history (metadata only; newest first). */
+  casImports: CasImportRecord[];
 }
 
 /**
@@ -320,7 +344,7 @@ export const PERSISTED_STATE_KEYS = [
   'goals',
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
 ] as const;
 
 const finiteNumberSchema = z.number();
@@ -491,6 +515,14 @@ const persistedPortfolioShape = {
   })),
   liquidationRules: exactOptional(z.array(liquidationRuleSchema).max(50)),
   assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean() })),
+  casImports: exactOptional(z.array(z.strictObject({
+    id: z.string().min(1).max(100), source: z.enum(['MFCENTRAL', 'MANUAL']), kind: z.enum(['SUMMARY', 'DETAILED', 'UNKNOWN']),
+    asOnDate: z.string().max(10), importedAt: timestampSchema, parserVersion: z.string().min(1).max(40),
+    fileSha256: exactOptional(z.string().max(64)), fileSize: finiteNumberSchema.min(0),
+    holdingCount: z.number().int().min(0), transactionCount: z.number().int().min(0),
+    added: z.number().int().min(0), updated: z.number().int().min(0), untouched: z.number().int().min(0),
+    status: z.literal('COMPLETED'),
+  })).max(MAX_CAS_IMPORTS)),
 };
 
 /** Exact allowlisted persisted shape; omitted sections remain valid for legacy data. */
@@ -667,6 +699,7 @@ export function initializeState(): FireOSState {
 
     // Assistant preferences (opt-in; off by default)
     assistant: { sendExactFigures: false },
+    casImports: [],
   };
   return defineMarketHistory(state, {});
 }
@@ -816,6 +849,11 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
       ),
     }),
     ...(incoming.assistant && { assistant: { ...existing.assistant, ...incoming.assistant } }),
+    // CAS import history: union by id (incoming wins), newest first, bounded.
+    ...(incoming.casImports && {
+      casImports: Array.from(new Map([...existing.casImports, ...incoming.casImports].map((r) => [r.id, r])).values())
+        .sort((a, b) => b.importedAt.localeCompare(a.importedAt)).slice(0, MAX_CAS_IMPORTS),
+    }),
     // Metadata is only set explicitly, never from incoming
     _lastSavedAt: incoming._lastSavedAt ?? existing._lastSavedAt,
   };

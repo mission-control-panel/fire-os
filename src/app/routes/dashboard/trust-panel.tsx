@@ -244,6 +244,18 @@ export function DataTrustPanel({ state }: { state: FireOSState }) {
         <TrustRow label="Completeness">
           {`${completeness}% • Liabilities ${formatCurrency(liabilities, 0)}`}
         </TrustRow>
+        <TrustRow label="CAS holdings">
+          <span id="cas-freshness-value">
+            {state.casImports?.[0]
+              ? `Statement as on ${state.casImports[0].asOnDate} (${state.casImports[0].kind}, ${state.casImports[0].holdingCount} holdings)`
+              : 'Not refreshed yet — '}
+            {!state.casImports?.[0] ? (
+              <Link id="cas-refresh-link" to="/profile" className="font-semibold text-(--color-primary) underline underline-offset-2">
+                refresh via Profile
+              </Link>
+            ) : null}
+          </span>
+        </TrustRow>
         <div
           role="progressbar"
           aria-label="Profile completeness"

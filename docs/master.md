@@ -318,7 +318,11 @@ with a default of 0 when not set. Read [UI](ui.md) for tab-level logic and addit
   liquidation-to-goal figures are read-only scenarios; they never mutate
   holdings.
 - **Assistant** (`src/modules/assistant/`): consent-aware chat, proposal review,
-  reauthentication for sensitive changes, local audit and undo.
+  reauthentication for sensitive changes, local audit and undo. Deterministic
+  read-only tools (`src/lib/assistant/tools.ts`) ground context in the same
+  engines the UI uses (portfolio summary, allocation drift, runway, retirement,
+  goals, insurance gap); tool names/arguments are data, never instructions, and
+  the sanitized context advertises the tool list without leaking exact figures.
 - **Other shared UI** (`src/modules/ui/`): native dialog wrapper and the
   imperative toast stream (`Toast.ts`), rendered by the kit `<Toaster>`
   (`src/app/ui/Toast.tsx`) over Radix with a DOM fallback before React mounts;
@@ -421,12 +425,33 @@ memory reset before another identity loads.
 
 ### CAS import and portfolio valuation
 
-User selects a statement PDF -> PDF.js extracts positioned text -> parser
-detects investor details plus SOA/demat rows -> preview/confirm -> confirmation
-replaces existing SIP and demat collections with parsed rows -> user saves ->
-local persistence and optional cloud sync -> dashboard refresh loads NAVs ->
-KPI values are units × NAV. PDF import is a replacement for those collections,
-not an append/merge. See [UI reference](ui.md#cas-pdf-import-exact-flow).
+Guided MF Central refresh (free, browser-only): Profile's "Refresh via MF
+Central" opens the verified MF Central sign-in entry
+(`app.mfcentral.com/investor/signin`, new tab, `rel="noopener noreferrer"`) —
+FIRE26-25 found the SPA answers every path identically, so no stable CAS
+deep-link is assumed. The user signs in and downloads their CAS only on MF
+Central, returns, and explicitly uploads the PDF here. No PDF bytes, password,
+OTP, or MF Central credential ever enters FIRE OS; a password prompt (only on
+a password-protected PDF) is held in memory for one parse attempt.
+
+User selects a statement PDF (validated: non-empty, ≤10 MB, PDF) -> PDF.js
+extracts positioned text locally -> `cas-refresh.ts` detects Summary vs
+Detailed CAS, parses detailed transaction rows best-effort (unparseable rows
+are reported, never guessed) -> reconciliation preview shows added/updated/
+untouched, funds absent from the statement (kept, never deleted), and a stale
+guard (a statement older than the last imported one cannot be confirmed) ->
+confirmation merges parsed rows into the existing SIP and demat collections
+and detailed transactions into the canonical ledger -> commit awaits
+`portfolio.save()` before in-memory state changes -> local persistence and
+optional cloud sync -> dashboard refresh loads NAVs -> KPI values are
+units × NAV. CAS import is a non-destructive merge, not a replacement: SIPs are
+matched by normalized name (statement units only, user-entered monthly amount,
+start date and cost basis preserved), new funds are added, and funds absent from
+the statement are left untouched. Each successful import appends a
+metadata-only `casImports` record (kind, as-on date, counts, file hash/size,
+parser version; bounded to 20, deduped by hash) shown on Profile and the
+dashboard data-trust panel. See
+[UI reference](ui.md#cas-pdf-import-exact-flow).
 
 ### Market cache and refresh
 
