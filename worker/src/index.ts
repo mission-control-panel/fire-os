@@ -3,7 +3,7 @@ import {
   extractProposedChanges,
   validateAssistantRequest,
 } from '../../shared/assistant-policy.js';
-import { getOpenRouterModels } from '../../shared/assistant-upstream.js';
+import { extractUpstreamMessage, getOpenRouterModels } from '../../shared/assistant-upstream.js';
 import { verifyFirebaseIdToken, type VerifiedUser } from './firebase-auth';
 
 const SYSTEM_INSTRUCTIONS = `You are the FIRE OS financial guide: knowledgeable about Indian personal finance, investing, and FIRE planning.
@@ -386,21 +386,32 @@ export default {
     const response = await fetch(env.OPENROUTER_API_URL || 'https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENROUTER_API_KEY}`, 'HTTP-Referer': env.OPENROUTER_HTTP_REFERER || 'https://fire-os-dd6d6.web.app', 'X-OpenRouter-Title': 'FIRE OS' },
-        body: JSON.stringify({ models: getOpenRouterModels(env.OPENROUTER_FALLBACK_MODELS), messages: [{ role: 'system', content: systemPrompt }, ...messages], max_tokens: 180, stream: false }),
+        // Default: the openrouter/free router pseudo-model alone (OpenRouter
+        // load-balances/falls back across free models internally). A models[]
+        // array is sent only when an operator configured explicit fallbacks —
+        // a single dead model ID in the array poisons the whole request.
+        body: JSON.stringify({
+          ...(env.OPENROUTER_FALLBACK_MODELS?.trim()
+            ? { models: getOpenRouterModels(env.OPENROUTER_FALLBACK_MODELS) }
+            : { model: getOpenRouterModels()[0] }),
+          messages: [{ role: 'system', content: systemPrompt }, ...messages], max_tokens: 180, stream: false,
+        }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       });
       if (!response.ok) {
         // Degrade gracefully: return a deterministic reply rather than an opaque
-        // provider error. Provider detail stays out of the client response.
-        await response.text();
+        // provider error. Provider detail stays out of the client response but
+        // is logged (status + upstream message only, never the API key).
+        console.warn(`OpenRouter upstream HTTP ${response.status}: ${extractUpstreamMessage(await response.text())}`);
         return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
       }
       const data = await response.json() as { choices?: Array<{ message?: { content?: string } }>; content?: string };
       const reply = data.choices?.[0]?.message?.content ?? (typeof data.content === 'string' ? data.content : '');
       const proposedChanges = extractProposedChanges(reply);
       return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
-    } catch {
+    } catch (error) {
       // Timeout or network failure reaching the model: same deterministic fallback.
+      console.warn(`OpenRouter upstream unreachable: ${error instanceof Error ? error.message : 'unknown error'}`);
       return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
     }
   },
