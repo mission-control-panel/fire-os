@@ -305,6 +305,53 @@ describe('Assistant Worker', () => {
     expect(payload.max_tokens).toBe(180);
   });
 
+  it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
+    const spans: Array<{ name: string; attrs: Record<string, unknown> }> = [];
+    const tracing = {
+      enterSpan: async (name: string, callback: (span: unknown) => Promise<unknown>) => {
+        const rec = { name, attrs: {} as Record<string, unknown> };
+        spans.push(rec);
+        const span: Record<string, unknown> = {
+          setAttribute: (key: string, value: unknown) => {
+            rec.attrs[key] = value;
+            return span;
+          },
+          setAttributes: (attrs: Record<string, unknown>) => {
+            Object.assign(rec.attrs, attrs);
+            return span;
+          },
+          recordException: () => undefined,
+          setStatus: () => span,
+        };
+        return callback(span);
+      },
+    };
+    const aiRun = vi
+      .fn()
+      .mockResolvedValue({ response: 'ok', usage: { prompt_tokens: 10, completion_tokens: 5 } });
+
+    const response = await worker.fetch(queryRequest(), { ...env, AI: { run: aiRun } }, {
+      tracing,
+    } as never);
+
+    expect(response.status).toBe(200);
+    expect(spans.map((s) => s.name)).toEqual(['invoke_agent', 'chat']);
+    for (const s of spans) {
+      expect(s.attrs['gen_ai.agent.name']).toBe('fire-os-assistant');
+      expect(s.attrs['gen_ai.agent.id']).toBe('fire-os-assistant-production');
+      expect(s.attrs['gen_ai.conversation.id']).toMatch(/^user-[0-9a-f]{8}$/);
+    }
+    expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
+    expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('@cf/meta/llama-3.1-8b-instruct-fp8');
+    expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
+    expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
+    const allKeys = spans.flatMap((s) => Object.keys(s.attrs));
+    expect(allKeys.some((k) => k.includes('messages') || k.includes('system_instructions'))).toBe(
+      false,
+    );
+  });
+
   it('degrades to a deterministic fallback reply when the provider fails', async () => {
     const aiRun = vi.fn().mockRejectedValue(new Error('provider unavailable'));
 

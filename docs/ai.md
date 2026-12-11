@@ -233,7 +233,11 @@ Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
 Inference is fixed to `@cf/meta/llama-3.1-8b-instruct-fp8` through the Workers AI
 binding (`[ai] binding = "AI"` in `worker/wrangler.toml`) — the platform-native
-path requiring no external key. (History: this replaced an OpenRouter
+path requiring no external key. Each turn emits custom spans (`invoke_agent`
+wrapping a nested `chat` span, identity attributes on both, conversation id as
+an opaque hash of the uid) with traces at 100% sampling and **metadata only**
+— no message/system-instruction payloads are recorded
+(`[observability.traces]` + `[observability.agents]` in `worker/wrangler.toml`). (History: this replaced an OpenRouter
 integration whose stored API key began failing instantly in Dec 2026, and
 whose hand-maintained free-model list contained a nonexistent model ID.)
 
