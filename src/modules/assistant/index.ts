@@ -45,6 +45,7 @@ const SIGN_IN_MESSAGE = 'Please sign in to use the assistant.';
 
 type DeepChatMessage = { role?: string; text?: string };
 type DeepChatResponse = { text?: string; error?: string };
+type DeepChatStyleValue = Record<string, string>;
 type DeepChatElement = HTMLElement & {
   connect: {
     handler: (
@@ -54,6 +55,24 @@ type DeepChatElement = HTMLElement & {
   };
   onMessage: (body: { message: DeepChatMessage; isHistory: boolean }) => void;
   submitUserMessage: (message: { text: string }) => void;
+  chatStyle?: DeepChatStyleValue;
+  inputAreaStyle?: DeepChatStyleValue;
+  textInput?: {
+    styles?: {
+      default?: DeepChatStyleValue;
+      container?: DeepChatStyleValue;
+      placeholder?: DeepChatStyleValue;
+    };
+    placeholder?: { text?: string; styles?: DeepChatStyleValue };
+  };
+  submitButtonStyles?: {
+    submit?: { container?: { default?: DeepChatStyleValue } };
+  };
+  messageStyles?: {
+    default?: { shared?: { bubble?: DeepChatStyleValue } };
+    user?: { bubble?: DeepChatStyleValue };
+    ai?: { bubble?: DeepChatStyleValue };
+  };
 };
 
 // Module state
@@ -95,6 +114,78 @@ async function currentIdToken(): Promise<string | null> {
  */
 function exactFiguresEnabled(): boolean {
   return activeContext?.state.assistant?.sendExactFigures === true;
+}
+
+/** Read a resolved design token so Deep Chat (shadow DOM) follows light/dark. */
+function token(name: string, fallback: string): string {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return value || fallback;
+}
+
+function applyDeepChatTheme(chat: DeepChatElement): void {
+  const surface = token('--card-bg', '#ffffff');
+  const raised = token('--bg-secondary', '#ffffff');
+  const muted = token('--bg-tertiary', '#f8f9fa');
+  const text = token('--text-primary', '#333333');
+  const secondary = token('--text-secondary', '#666666');
+  const border = token('--border-primary', '#dddddd');
+  const accent = token('--color-primary-dark', '#d97706');
+  chat.chatStyle = { backgroundColor: surface, color: text, fontFamily: 'inherit' };
+  chat.inputAreaStyle = { backgroundColor: surface, borderTop: `1px solid ${border}` };
+  chat.textInput = {
+    styles: {
+      default: { backgroundColor: raised, color: text },
+      container: { backgroundColor: raised, border: `1px solid ${border}`, color: text },
+      placeholder: { color: secondary },
+    },
+    placeholder: { text: 'Ask about your FIRE plan…', styles: { color: secondary } },
+  };
+  chat.submitButtonStyles = {
+    submit: { container: { default: { backgroundColor: accent } } },
+  };
+  chat.messageStyles = {
+    default: { shared: { bubble: { color: text } } },
+    user: { bubble: { backgroundColor: accent, color: '#ffffff' } },
+    ai: { bubble: { backgroundColor: muted, color: text } },
+  };
+  // Deep Chat defaults (.ai-message-text #e4e6eb) beat inline styles on
+  // already-rendered bubbles, and auxiliaryStyle only applies once at render.
+  // A shadow-root <style> updated on every theme change covers both cases.
+  const shadow = chat.shadowRoot;
+  if (shadow) {
+    let styleEl = shadow.querySelector<HTMLStyleElement>('#fireos-assistant-theme');
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = 'fireos-assistant-theme';
+      shadow.appendChild(styleEl);
+    }
+    styleEl.textContent = [
+      `.ai-message-text{background-color:${muted} !important;color:${text} !important;border:1px solid ${border} !important}`,
+      `.user-message-text{background-color:${accent} !important;color:#ffffff !important}`,
+      `.message-bubble{color:${text} !important;line-height:1.5 !important}`,
+      `.user-message-text .message-bubble, .user-message-text{color:#ffffff !important}`,
+      `#text-input-container{background-color:${raised} !important;border-color:${border} !important;color:${text} !important}`,
+      `#text-input{color:${text} !important}`,
+      `[contenteditable][textcolor]:empty:before{color:${secondary} !important}`,
+      `::-webkit-scrollbar-thumb{background-color:${border} !important}`,
+      `::-webkit-scrollbar-track{background-color:${surface} !important}`,
+    ].join('\n');
+  }
+}
+
+function syncConsentChrome(root: HTMLElement): void {
+  const badge = root.querySelector<HTMLElement>('.assistant-mode-badge');
+  if (badge) {
+    badge.textContent = consent.allowWrites ? 'Writes need confirmation' : 'Read-only';
+    badge.dataset.mode = consent.allowWrites ? 'writes' : 'readonly';
+  }
+  const writeBtn = root.querySelector<HTMLButtonElement>('#assistant-write-consent');
+  if (writeBtn) {
+    writeBtn.textContent = consent.allowWrites ? 'Revoke write access' : 'Agree to write access';
+    writeBtn.setAttribute('aria-pressed', String(consent.allowWrites));
+  }
+  const warning = root.querySelector<HTMLElement>('#assistant-exact-warning');
+  if (warning) warning.hidden = !exactFiguresEnabled();
 }
 
 /**
@@ -139,6 +230,9 @@ export function renderAssistant(context?: FeatureContext): void {
   const exactToggle = root.querySelector<HTMLInputElement>('#assistant-exact-figures');
   if (exactToggle) exactToggle.checked = exactFiguresEnabled();
 
+  syncConsentChrome(root as HTMLElement);
+  const chatEl = root.querySelector('#fireos-deep-chat') as DeepChatElement | null;
+  if (chatEl) applyDeepChatTheme(chatEl);
   refreshAuditSection();
   updateMarketFreshness(activeContext.state);
 }
@@ -156,11 +250,14 @@ function buildAssistantHTML(): string {
             <input type="checkbox" id="assistant-exact-figures" ${exactFiguresEnabled() ? 'checked' : ''} />
             Send exact figures
           </label>
-          <button type="button" id="assistant-write-consent" class="btn-secondary">
+          <button type="button" id="assistant-write-consent" class="btn-secondary" aria-pressed="${consent.allowWrites}">
             ${consent.allowWrites ? 'Revoke write access' : 'Agree to write access'}
           </button>
         </div>
       </div>
+      <p id="assistant-exact-warning" class="assistant-exact-warning" role="note" ${exactFiguresEnabled() ? '' : 'hidden'}>
+        Exact figures are being sent with your questions. Turn this off to send range estimates only.
+      </p>
 
       <div class="assistant-chat" style="display: flex">
         <div class="assistant-header">
@@ -171,7 +268,7 @@ function buildAssistantHTML(): string {
               <span>Grounded in your FIRE OS data</span>
             </div>
           </div>
-          <span class="assistant-mode-badge">${
+          <span class="assistant-mode-badge" data-mode="${consent.allowWrites ? 'writes' : 'readonly'}">${
             consent.allowWrites ? 'Writes need confirmation' : 'Read-only'
           }</span>
         </div>
@@ -210,6 +307,7 @@ function wireListeners(root: HTMLElement): void {
     const checked = (event.target as HTMLInputElement).checked;
     activeContext.state.assistant.sendExactFigures = checked;
     activeContext.portfolio.save(activeContext.state, { sync: false });
+    syncConsentChrome(root);
     showToast(
       checked
         ? 'Exact figures will be sent with assistant questions'
@@ -220,12 +318,17 @@ function wireListeners(root: HTMLElement): void {
 
   const chat = root.querySelector('#fireos-deep-chat') as DeepChatElement | null;
   if (chat) {
+    applyDeepChatTheme(chat);
+    window.addEventListener('themeChanged', () => applyDeepChatTheme(chat));
     chat.connect = {
       handler: (body, signals) => {
         void handleDeepChatRequest(body.messages, signals);
       },
     };
     chat.onMessage = ({ message, isHistory }) => {
+      if (!isHistory && message.role === 'user') {
+        root.querySelector<HTMLElement>('.assistant-starters')?.remove();
+      }
       if (isHistory || message.role !== 'ai' || !pendingProposal) return;
       const proposal = pendingProposal;
       pendingProposal = null;
