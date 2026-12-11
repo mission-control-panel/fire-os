@@ -331,7 +331,13 @@ estimates with explicit assumptions and never mutate holdings or transactions.
 
 Chat, privacy context, write consent, proposal diffs, reauthentication, audit
 and undo are fully specified in [AI reference](ai.md). UI also displays Nifty
-timestamp/freshness and three starter questions.
+timestamp/freshness and three starter questions. The panel uses theme tokens
+(`--card-bg`, `--bg-secondary`, `--text-*`, `--status-*`) in both schemes;
+Deep Chat is themed via its JS style properties (`chatStyle`, `textInput`,
+`messageStyles`) resolved from computed tokens and re-applied on
+`themeChanged`, since its shadow DOM ignores page CSS variables. The mode
+badge and write-consent button stay in sync, an exact-figures warning shows
+while that toggle is on, and starters hide after the first user message.
 
 ## Shared UI and formatting
 
