@@ -1,7 +1,9 @@
 import { Card, cn } from '../../ui';
-import { formatCurrency } from '../../../lib/formatters';
+import { formatCurrency, formatPercentage } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
+import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
+import { portfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
 import type { FireOSState, Goal } from '../../../types/state';
 
 const TONE_CLASS = {
@@ -42,18 +44,32 @@ export function KpiRow({ state }: { state: FireOSState }) {
   const nifty = floatIndicator(state);
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
       <KpiCard
         className="sm:col-span-2 xl:col-span-2"
         label="Total Net Worth"
         value={formatCurrency(nw.netWorth, 0)}
-        detail={`Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`}
+        detail={nw.valuation.hasUnknownValues
+          ? `${nw.valuation.coveragePercent.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
+          : `Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`}
       />
       <KpiCard
         label="SIP P&L"
-        value={formatCurrency(sip.totalPL, 0)}
-        detail={`Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`}
-        tone={sip.totalPL >= 0 ? 'positive' : 'negative'}
+        value={sip.totalPL === null ? 'Unknown' : formatCurrency(sip.totalPL, 0)}
+        detail={sip.valuation.hasUnknownValues
+          ? `${sip.valuation.coveragePercent.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
+          : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`}
+        tone={sip.totalPL === null ? 'neutral' : sip.totalPL >= 0 ? 'positive' : 'negative'}
+      />
+      <KpiCard
+        label="SIP XIRR"
+        value={sip.totalXIRR === null ? 'Unavailable' : formatPercentage(sip.totalXIRR, 1)}
+        detail={sip.totalXIRRProvenance === 'actual-ledger'
+          ? 'Actual ledger flows'
+          : sip.totalXIRRProvenance === 'estimated-sip'
+            ? 'Estimated from SIP schedule'
+            : 'Insufficient current, linked data'}
+        tone={sip.totalXIRR === null ? 'neutral' : sip.totalXIRR >= 0 ? 'positive' : 'negative'}
       />
 <KpiCard
   label="FI Progress"
@@ -66,7 +82,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
           : 'Financial independence achieved'
         : 'FI target set to ₹0'
       : 'No FI target set'
-}
+      }
       />
       <KpiCard
         label="Market Drawdown"
@@ -74,6 +90,67 @@ export function KpiRow({ state }: { state: FireOSState }) {
         detail="From 52-week high"
       />
     </div>
+  );
+}
+
+/** Read-only FIRE projection using the same pure engine shared with the assistant. */
+export function RetirementReadinessCard({ state }: { state: FireOSState }) {
+  const netWorth = totalNetWorth(state);
+  const age = Number.isFinite(state.profile.age) && state.profile.age > 0 ? state.profile.age : 30;
+  const monthlyContribution = Object.values(state.sip).reduce(
+    (sum, fund) => sum + (Number.isFinite(fund.monthlyAmount) ? Math.max(0, fund.monthlyAmount) : 0),
+    0,
+  );
+  const projection = projectDefaultRetirement({
+    ...netWorth.breakdown,
+    liabilities: netWorth.liabilities,
+    currentAge: age,
+    annualExpenses: Math.max(0, state.profile.annualExpenses || 0) * 12,
+    monthlyContribution,
+    taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
+    dataComplete: !netWorth.valuation.hasUnknownValues,
+  });
+  const label = projection.status === 'projected'
+    ? 'On track under assumptions'
+    : projection.status === 'already-retired'
+      ? 'Already retired'
+      : projection.status === 'unreachable'
+        ? 'Shortfall under assumptions'
+        : 'Unavailable';
+  const detail = projection.requiredCorpusAtRetirement !== null
+    ? `Eligible ${formatCurrency(projection.corpus.netFireEligibleCorpus, 0)} • Required ${formatCurrency(projection.requiredCorpusAtRetirement, 0)}`
+    : netWorth.valuation.hasUnknownValues
+      ? 'Refresh stale or missing valuations'
+      : 'Set positive monthly expenses to project';
+  return (
+    <Card className="flex flex-col gap-1">
+      <p className="text-xs font-semibold tracking-wide text-(--color-muted-foreground) uppercase">Retirement outlook</p>
+      <p className="text-lg font-bold text-(--color-foreground)">{label}</p>
+      <p className="text-xs text-(--color-muted-foreground)">{detail}</p>
+      <p className="text-xs text-(--color-muted-foreground)">Estimate only • 10% return, 6% inflation, 4% withdrawal</p>
+    </Card>
+  );
+}
+
+/** Shared emergency-liquidity and allocation-drift result, kept read-only. */
+export function SafetyReadinessCard({ state }: { state: FireOSState }) {
+  const report = portfolioSafetyReport(state);
+  const runway = report.liquidity.runwayMonths === null
+    ? 'Unavailable'
+    : `${Math.floor(report.liquidity.runwayMonths)} months`;
+  const crash = report.crash.status === 'available'
+    ? `Crash fund ${formatCurrency(report.crash.crashFund ?? 0, 0)}`
+    : 'Crash deployment unavailable';
+  const drift = report.allocation.status === 'available'
+    ? report.allocation.recommendations.length > 0 ? `${report.allocation.recommendations.length} drift action(s)` : 'Within target bands'
+    : 'Allocation data incomplete';
+  return (
+    <Card className="flex flex-col gap-1">
+      <p className="text-xs font-semibold tracking-wide text-(--color-muted-foreground) uppercase">Safety runway</p>
+      <p className="text-lg font-bold text-(--color-foreground)">{runway}</p>
+      <p className="text-xs text-(--color-muted-foreground)">{crash} • {drift}</p>
+      <p className="text-xs text-(--color-muted-foreground)">Preserves a 12-month reserve; recommendations only.</p>
+    </Card>
   );
 }
 

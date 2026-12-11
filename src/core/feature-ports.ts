@@ -10,7 +10,9 @@ import {
 import { fetchCurrencyToInr, fetchEsopValuations, fetchStockQuote } from '../modules/api/esop';
 import { totalNetWorth, sipStatus, fiProgress, floatIndicator, portfolioComposition, attributeNetWorthChange, esopConcentration } from '../modules/dashboard/kpis';
 import { calculateAllocationDrift } from '../modules/calculators/portfolio-rebalancing';
+import { analyzeLiquidity, analyzeCrashProtocol, analyzeAllocationDrift, portfolioSafetyReport } from '../modules/financial-safety/safety-engine';
 import { calculateFIAge, calculateCoastFire } from '../modules/calculators/scenario-modeler';
+import { projectDefaultRetirement, projectRetirement, retirementAssetsFromValues, summarizeRetirementCorpus } from '../modules/retirement/retirement-engine';
 import { renderCashflowSummary } from '../modules/plan/cashflow-summary';
 import { renderExpenseTracker } from '../modules/trackers/expense-tracker';
 import { checkWatchdogRules } from '../modules/watchdog/fund-manager-alerts';
@@ -30,7 +32,15 @@ export {
   calculateAllocationDrift,
   calculateFIAge,
   calculateCoastFire,
+  projectRetirement,
+  projectDefaultRetirement,
+  summarizeRetirementCorpus,
+  retirementAssetsFromValues,
   checkWatchdogRules,
+  analyzeLiquidity,
+  analyzeCrashProtocol,
+  analyzeAllocationDrift,
+  portfolioSafetyReport,
 };
 
 export interface FeatureUiPort {
@@ -50,6 +60,14 @@ export interface FeatureCalculationPort {
   calculateAllocationDrift: typeof calculateAllocationDrift;
   calculateFIAge: typeof calculateFIAge;
   calculateCoastFire: typeof calculateCoastFire;
+  projectRetirement?: typeof projectRetirement;
+  projectDefaultRetirement?: typeof projectDefaultRetirement;
+  summarizeRetirementCorpus?: typeof summarizeRetirementCorpus;
+  retirementAssetsFromValues?: typeof retirementAssetsFromValues;
+  analyzeLiquidity?: typeof analyzeLiquidity;
+  analyzeCrashProtocol?: typeof analyzeCrashProtocol;
+  analyzeAllocationDrift?: typeof analyzeAllocationDrift;
+  portfolioSafetyReport?: typeof portfolioSafetyReport;
 }
 
 export interface FeatureWidgetPort {
@@ -98,10 +116,13 @@ export function refreshPortfolioNAVs(state: FireOSState): Promise<void> {
 }
 
 async function refreshPortfolioNAVsNow(state: FireOSState): Promise<number> {
-  const sipsToFetch = Object.entries(state.sip).filter(([, fund]) => fund.units && fund.units > 0);
+  const fundsToFetch = [
+    ...Object.entries(state.sip).map(([key, fund]) => ({ key: `SIP ${key}`, fund })),
+    ...Object.entries(state.mf).map(([key, fund]) => ({ key: `MF ${key}`, fund })),
+  ].filter(({ fund }) => fund.units && fund.units > 0);
   let fetched = 0;
 
-  for (const [key, fund] of sipsToFetch) {
+  for (const { key, fund } of fundsToFetch) {
     const schemeCode = fund.schemeCode;
     if (schemeCode) {
       try {
@@ -112,7 +133,7 @@ async function refreshPortfolioNAVsNow(state: FireOSState): Promise<number> {
           fetched++;
         }
       } catch (error) {
-        console.warn(`[MarketData] Failed to fetch NAV for SIP ${key}:`, error);
+        console.warn(`[MarketData] Failed to fetch NAV for ${key}:`, error);
       }
     }
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -135,6 +156,14 @@ export function createFeaturePorts(): FeaturePorts {
       calculateAllocationDrift,
       calculateFIAge,
       calculateCoastFire,
+      projectRetirement,
+      projectDefaultRetirement,
+      summarizeRetirementCorpus,
+      retirementAssetsFromValues,
+      analyzeLiquidity,
+      analyzeCrashProtocol,
+      analyzeAllocationDrift,
+      portfolioSafetyReport,
     },
     widgets: {
       renderCashflowSummary,

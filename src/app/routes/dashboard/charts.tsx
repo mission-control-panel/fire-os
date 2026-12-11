@@ -112,13 +112,6 @@ function seriesAriaText(series: ChartSeries): string {
 }
 
 function ChartCard({ title, children }: { title: string; children: ReactNode }) {
-  // Respect the user's OS reduced-motion preference. A pure CSS media
-  // query cannot disable a JS-driven Recharts animation, so we use matchMedia
-  // here to conditionally enable or disable the draw-in animation.
-  const reducedMotion = typeof window !== 'undefined'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    : false;
-
   return (
     <Card className="flex min-w-0 flex-col gap-3">
       <CardTitle>{title}</CardTitle>
@@ -307,7 +300,7 @@ export function FiGoalCard({ state }: { state: FireOSState }) {
             ? 'FI achieved'
             : safeFiTarget > 0
               ? `${formatCurrency(remaining, 0)} remaining`
-              : 'Set an FI target to track progress'}
+              : 'No FI target set — Set an FI target to track progress'}
         </p>
       </div>
     </ChartCard>

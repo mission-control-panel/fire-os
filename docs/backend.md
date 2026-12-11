@@ -4,7 +4,8 @@
 
 FIRE OS has no general application API server. Static UI is hosted by Firebase
 Hosting, user portfolio storage/auth use Firebase Auth + Cloud Firestore, and
-the Assistant runs through a Cloudflare Worker proxy to OpenRouter. Public
+the Assistant runs in the same Cloudflare Worker calling OpenRouter free
+models (server-side API-key secret). Public
 market APIs are called from the browser through their clients.
 
 ## Identity and storage lifecycle
@@ -78,12 +79,22 @@ Canonical path:
 /users/{uid}/portfolio/state/holdings/{holdingId}
 ```
 
-The canonical envelope contains schemaVersion, lastSavedAt, optional client,
+The canonical envelope contains schemaVersion, optional monotonic `revision`,
+lastSavedAt, optional client (including an idempotent `lastWriteId`),
 serverMetadata, `data`, sectionUpdatedAt, entryUpdatedAt, migration, format.
 `data` holds validated persisted sections (excluding `mf` when split). MF docs
-are `{ kind: 'mf', value: SIPFund, updatedAt }`; client reconstructs `data.mf`
+are `{ kind: 'mf', value: SIPFund, updatedAt, revision }`; client reconstructs `data.mf`
 and holding timestamps on read. Save writes state document, then reconciles
-holding docs (delete removed IDs, set current entries). `deletePortfolio()`
+holding docs (delete removed IDs, set current entries). Saves reserve the state
+revision in a Firestore transaction, reject stale revisions, and reconcile the
+known MF child document references in that same transaction. Child documents
+carry the committed state revision; reads ignore unrevisioned or stale child
+documents once a revisioned state exists, preventing an out-of-band child from
+being reattached to a newer canonical state. The Firebase SDK
+does not support a collection query inside a transaction, so the current child
+set is discovered immediately before the transaction and each known reference
+is read transactionally; concurrent changes cause the transaction to retry.
+`deletePortfolio()`
 removes child holdings and state. Rules permit only authenticated owner reads,
 writes and deletes; state and MF shapes have allowlists, bounded strings/maps,
 lists and schema versions. The Firestore source is `firestore.rules`.
@@ -110,12 +121,12 @@ remain separate documents to control state document size.
 
 | Feature | Request | Cache/fallback | Source |
 | --- | --- | --- | --- |
-| Mutual fund NAV | `GET https://api.mfapi.in/mf/{schemeCode}`; parses first `data[]` NAV | 4h; in-flight dedupe, 30s timeout, stale value on failure | `src/modules/api/mfapi.ts` |
+| Mutual fund NAV | `GET {VITE_ASSISTANT_API_URL}/api/market/nav/{schemeCode}` (Worker → MFAPI; direct MFAPI only when no Worker URL is configured, and browsers cannot call it — no CORS headers); parses first `data[]` NAV | Client 4h + Worker 4h Cache-API TTL; in-flight dedupe, 30s timeout, stale value on failure | `src/modules/api/mfapi.ts` |
 | Nifty 50 | `GET {VITE_ASSISTANT_API_URL}/api/market/nifty` (Worker → Yahoo `^NSEI` `range=5y`) | Client 1h cache; Worker 1h Cache-API TTL with stale fallback; manual entry when unavailable | `src/modules/api/nifty.ts` |
 | FX | `GET {VITE_ASSISTANT_API_URL}/api/market/currency?from=&to=` (Worker → Yahoo `{FROM}{TO}=X`) | 24h; stale cached rate fallback; manual rate helper | `src/modules/api/currency.ts` |
 | ESOP quote | `GET {VITE_ASSISTANT_API_URL}/api/market/quote?symbol=` (Worker → Yahoo `{symbol}` daily) | 15m memory + localStorage; in-flight request dedupe | `src/modules/api/esop.ts` |
 | Nifty history | `GET {VITE_ASSISTANT_API_URL}/api/market/nifty` (`range=5y`; client window cuts) | 24h bounded history cache; provider clamp 5y | `src/modules/api/nifty.ts` |
-| NAV history | MFAPI `GET https://api.mfapi.in/mf/{schemeCode}` full-life series, 30s timeout | 24h bounded history cache | `src/modules/api/mfapi.ts` |
+| NAV history | Same Worker NAV proxy; full-life MFAPI series passthrough, 30s timeout | 24h bounded history cache | `src/modules/api/mfapi.ts` |
 | Assistant | `POST {VITE_ASSISTANT_API_URL}/api/assistant/query` | no response cache | Worker; see [AI](ai.md) |
 
 Nifty, FX and ESOP quotes are fetched through the Worker `/api/market/*`
@@ -145,10 +156,20 @@ erase a valid cache. The Nifty history series is fetched through the Worker
 `/api/market/nifty` endpoint. `marketHistory` is non-enumerable on state, is never written to
 the cloud envelope, and is mirrored into identity-scoped localStorage on save.
 
+Investment analytics in `src/modules/analytics/investment-analytics.ts` are
+pure, read-only functions over explicitly sourced observations. Currency and
+sector exposure, concentration, fund overlap and expense ratios never infer
+metadata from names; missing fields produce an `insufficient-data` status.
+Volatility and maximum drawdown require at least two ordered, positive dated
+observations and use only the supplied series. These calculations do not fetch
+prices, mutate the portfolio or imply a recommendation or trade.
+
 ## Assistant endpoint
 
 Production Worker is configured in `worker/wrangler.toml`; secret binding is
-`OPENROUTER_API_KEY`, rate limiter binding is `ASSISTANT_RATE_LIMITER`. The
+`OPENROUTER_API_KEY`, rate limiter binding is `ASSISTANT_RATE_LIMITER`,
+and `[observability.traces]` (enabled, `head_sampling_rate = 1`) plus
+`[observability.agents]` (enabled) turn on metadata-only agent tracing. The
 endpoint accepts OPTIONS and `POST /api/assistant/query`. Authentication comes
 first: the browser sends a Firebase ID token as `Authorization: Bearer`, and
 the Worker verifies it before any other work — RS256 signature against Google's
@@ -163,8 +184,9 @@ and matching latest question, blocks destructive/PII prompts, then applies the
 rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
-to OpenRouter, max 180 output tokens and 25s upstream timeout. A non-2xx or
-timed-out upstream returns HTTP 200 with a deterministic `{ reply, fallback:
+to OpenRouter (`meta/muse-ember-1.1:free`, then `openrouter/free` router),
+max 2048 output tokens, 25s timeout. A
+model error returns HTTP 200 with a deterministic `{ reply, fallback:
 true }` so the client degrades gracefully instead of surfacing an opaque
 provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it
 must include every host that serves the UI, or the Assistant fails CORS in
@@ -188,6 +210,7 @@ public CORS proxy or a key compiled into the bundle. Routes accept `GET` (CORS
 | `GET /api/market/nifty` | Yahoo `^NSEI` `interval=1d&range=5y` | 1h | `level`, `high52w`, `points[]`, `source`, `timestamp`, `stale` |
 | `GET /api/market/currency?from=&to=` | Yahoo `{FROM}{TO}=X` daily | 24h | `from`, `to`, `rate`, `source`, `timestamp`, `stale` |
 | `GET /api/market/quote?symbol=` | Yahoo `{symbol}` daily | 15m | `symbol`, `price`, `currency`, `source`, `timestamp`, `stale` |
+| `GET /api/market/nav/{schemeCode}` | MFAPI `{schemeCode}` full-life passthrough | 4h | MFAPI payload (`status`, `data[]`) plus `source`, `timestamp`, `stale` |
 
 Each response is cached with the Cache API, keyed by path+query. A fresh hit is
 served directly; an expired hit is served with `stale: true` when the upstream
@@ -200,7 +223,8 @@ client rather than breaking the charts.
 ## Configuration and deployment
 
 Root `.env.example` describes browser config. `OPENROUTER_API_KEY` is a server
-secret only. Build injects `VITE_*` variables; they are public by design.
+secret only (Cloudflare dashboard / wrangler secret). Build injects `VITE_*`
+variables; they are public by design.
 Hosting CSP, COOP, X-Frame-Options and related headers are configured in
 `firebase.json`; CSP connect-src allows Firebase, the Assistant/market Worker
 and MFAPI. Hosting SPA rewrites all paths to `/index.html`, with
@@ -301,6 +325,15 @@ preserved. Removed-key tombstones are not represented in this algorithm; absent
 entry timestamp handling therefore cannot model deletion against a stale copy
 as robustly as an explicit tombstone protocol.
 
+The versioned transaction ledger (`transactionLedger`) is an optional persisted
+section. `src/lib/transaction-ledger.ts` provides pure reconciliation,
+paise/micro-unit validation, import preview with row errors and deterministic
+duplicate keys, explicit merge/replace application, and rollback snapshots.
+Malformed imports are rejected before application. The ledger does not infer
+purchase lots from current holdings or CAS balances; unknown cost provenance
+stays explicit. It is included in the existing allowlisted Firestore envelope
+under the planning section and remains bounded to protect document-size limits.
+
 `mergeState()` is a separate shallow in-memory merger retained for state-shaped
 updates. It merges holdings/maps by key, deeply merges watchdog/insurance/ESOP
 nested sections, replaces expenses, merges history by date, unions achieved
@@ -354,7 +387,16 @@ content is validated by `validEsopDetails()` (allowlisted keys with required
 matching the client `esopDetails` Zod schema. Client
 `isPersistedPortfolioData()` does stricter nested
 validation for locally loaded/updated data. Keep both rule emulator tests and
-client validator tests when changing schema.
+client validator tests when changing schema. The rules also require the profile's
+core keys and numeric field types, reject out-of-range ages and financial-year
+targets/expenses, reject negative or implausibly large MF units, monthly
+amounts and cost bases, and require MF `startDate` values in the supported
+`YYYY-MM` or `YYYY-MM-DD` forms. The optional `format` envelope is also
+server-validated: it must contain only `normalizedArrays` (boolean) and
+`backupVersion` (a bounded string). Several redundant map-cardinality checks
+are intentionally omitted because exact key allowlists already enforce the
+same bounds and keep the complete rules contract within Firestore's expression
+budget.
 
 ## External service contracts and refresh triggers
 
@@ -409,7 +451,8 @@ covered by [AI](ai.md).
 paths to index, ignores docs/source metadata. Headers set CSP with local scripts
 plus Google auth scripts, inline script/style allowances, allowed Firebase,
 MFAPI and Worker `connect-src`; PDF worker may run from self or
-blob. COOP is `same-origin-allow-popups`, X-Frame-Options DENY,
+blob. CSP also restricts document bases, embedded objects and form targets.
+COOP is `same-origin-allow-popups`, X-Frame-Options DENY,
 frame-ancestors none, nosniff, strict-origin referrer and no camera/microphone/
 geolocation. Google popup behavior depends on the COOP setting.
 

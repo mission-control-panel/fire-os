@@ -15,7 +15,6 @@ const env = {
   FIREBASE_PROJECT_ID: 'fire-os-test',
   ASSISTANT_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
   ALLOWED_ORIGIN: `${PRIMARY_ORIGIN},https://fire-os-dd6d6.web.app,http://localhost:5173`,
-  OPENROUTER_FALLBACK_MODELS: 'fallback/model:free',
 };
 
 function queryRequest(overrides: Record<string, unknown> = {}, headers: HeadersInit = {}) {
@@ -282,7 +281,7 @@ describe('Assistant Worker', () => {
             {
               message: {
                 content:
-                  'Suggested update: {"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}',
+                  '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
               },
             },
           ],
@@ -292,28 +291,97 @@ describe('Assistant Worker', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
 
-    const response = await worker.fetch(queryRequest(), env);
+    const response = await worker.fetch(
+      queryRequest({
+        contextSummary: {
+          valuation: {
+            coveragePercent: 50,
+            unpricedHoldings: 1,
+            staleHoldings: 1,
+            status: 'partial',
+          },
+          exact: { netWorth: 100 },
+        },
+      }),
+      env,
+    );
     const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      reply: 'Suggested update: {"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}',
+      reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(payload.models).toEqual(['openrouter/free', 'fallback/model:free']);
+    expect(payload.models).toEqual(['meta/muse-ember-1.1:free', 'openrouter/free']);
     expect(payload.messages[0].content).toContain('Current user context');
+    expect(payload.messages[0].content).toContain('partial');
+    expect(payload.messages[0].content).toContain('do not recommend trades');
+    expect(payload.max_tokens).toBe(2048);
     expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
+    const spans: Array<{ name: string; attrs: Record<string, unknown> }> = [];
+    const tracing = {
+      enterSpan: async (name: string, callback: (span: unknown) => Promise<unknown>) => {
+        const rec = { name, attrs: {} as Record<string, unknown> };
+        spans.push(rec);
+        const span: Record<string, unknown> = {
+          setAttribute: (key: string, value: unknown) => {
+            rec.attrs[key] = value;
+            return span;
+          },
+          setAttributes: (attrs: Record<string, unknown>) => {
+            Object.assign(rec.attrs, attrs);
+            return span;
+          },
+          recordException: () => undefined,
+          setStatus: () => span,
+        };
+        return callback(span);
+      },
+    };
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'ok' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(queryRequest(), env, {
+      tracing,
+    } as never);
+
+    expect(response.status).toBe(200);
+    expect(spans.map((s) => s.name)).toEqual(['invoke_agent', 'chat']);
+    for (const s of spans) {
+      expect(s.attrs['gen_ai.agent.name']).toBe('fire-os-assistant');
+      expect(s.attrs['gen_ai.agent.id']).toBe('fire-os-assistant-production');
+      expect(s.attrs['gen_ai.conversation.id']).toMatch(/^user-[0-9a-f]{8}$/);
+    }
+    expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
+    expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('meta/muse-ember-1.1:free');
+    expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
+    expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
+    const allKeys = spans.flatMap((s) => Object.keys(s.attrs));
+    expect(allKeys.some((k) => k.includes('messages') || k.includes('system_instructions'))).toBe(
+      false,
+    );
+  });
+
   it('degrades to a deterministic fallback reply when the provider fails', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
         new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), {
           status: 429,
         }),
-      ),
     );
+    vi.stubGlobal('fetch', fetchMock);
 
     const response = await worker.fetch(queryRequest(), env);
     const body = await response.json();
