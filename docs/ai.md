@@ -9,7 +9,7 @@ Deep Chat UI
  -> buildContextSummary(state, sendExact)
  -> POST { question, contextSummary, messages, sendExact }
  -> Cloudflare Worker (via VITE_ASSISTANT_API_URL, dev and production)
- -> shared shape/prompt policy -> OpenRouter Chat Completions
+ -> shared shape/prompt policy -> Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct via AI binding)
  <- { reply, proposedChanges? }
  -> display reply; validate proposal -> diff -> user confirmation
  -> optional re-authentication -> snapshot -> apply -> local/cloud persistence
@@ -17,7 +17,7 @@ Deep Chat UI
 ```
 
 Primary sources are `src/modules/assistant/index.ts`, `src/lib/assistant/`,
-`shared/assistant-policy.js`, `shared/assistant-upstream.js`, `worker/src/index.ts`.
+`shared/assistant-policy.js`, `worker/src/index.ts`.
 
 ## Consent and user scope
 
@@ -103,33 +103,32 @@ the same Worker also serves the separate read-only `GET /api/market/*` proxy (se
 [backend](backend.md)). For the Assistant route, in order it verifies the
 `Authorization: Bearer` Firebase ID token (missing/invalid/expired => 401 with
 `{ error, code: 'unauthenticated' }`; no `FIREBASE_PROJECT_ID` configured => 500),
-rejects a missing `OPENROUTER_API_KEY` (500), enforces the
+enforces the
 100 KB body cap (413), parses JSON (400), validates message shape and prompt
 policy, then applies a Cloudflare rate limit of 20 requests per minute keyed per
 verified user, plus a per-IP guard as a second layer (binding failure => 503),
-before calling upstream with a 25s timeout. CORS allows configured
+before calling Workers AI via the `AI` binding. CORS allows configured
 `ALLOWED_ORIGIN`, a comma-separated origin allowlist (entries are trimmed; `*`
 allows any origin), and the preflight now also admits the `Authorization` header.
 A request whose `Origin` is not in the list does not receive its own origin
 echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
-`fire-os-dd6d6.web.app`) and the local dev server. OpenRouter request uses
-`Authorization: Bearer ...`, `HTTP-Referer`,
-`X-OpenRouter-Title: FIRE OS`, selected model fallbacks, `max_tokens: 180`,
-non-streaming response. Any non-2xx or timed-out provider result degrades to
+`fire-os-dd6d6.web.app`) and the local dev server. Inference uses the native
+Workers AI binding (`env.AI.run('@cf/meta/llama-3.1-8b-instruct', …)`,
+`max_tokens: 180`) — no external API key exists to expire or leak. Any model
+error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
 unavailable" reply; provider error detail never reaches the client. Other
 failures: malformed input 400/413; bad route 404.
 
-Request shape/prompt policy and upstream helpers live in
-`shared/assistant-policy.js` and `shared/assistant-upstream.js`, covered by
-`worker/test/`. Treat provider error detail and user questions as potentially
+Request shape/prompt policy live in `shared/assistant-policy.js`, covered by
+`worker/test/`. Treat model error detail and user questions as potentially
 sensitive operational data.
 
-The Worker response includes `fallback: true` when the configured provider
-cannot answer; the UI keeps the deterministic safety message and performs no
-proposal workflow. Model routing remains limited to the configured free-model
-list, and no paid model route is selected implicitly.
+The Worker response includes `fallback: true` when Workers AI cannot answer;
+the UI keeps the deterministic safety message and performs no
+proposal workflow. The model is fixed in code (`WORKERS_AI_MODEL`); no
+provider routing or external key is involved.
 
 ## Model output and proposal extraction
 
@@ -139,9 +138,9 @@ avoid PII/raw data, and only propose minimal top-level JSON when needed. It
 clarifies `exact.holdings.sip` means current SIP market value, while
 `exact.monthlySipContribution` is the monthly contribution.
 
-Model configuration defaults to `openrouter/free`, then configured free-model
-fallbacks, capped at OpenRouter's 3-model limit. Reply extraction reads first
-choice content (or compatible `content` field). Proposal extraction accepts
+The model is fixed to `@cf/meta/llama-3.1-8b-instruct` via the Workers AI
+binding. Reply extraction reads the binding's `response` string (or a
+compatible first-choice content). Proposal extraction accepts
 only a complete JSON object or complete fenced JSON response, then
 `PERSISTED_ALLOWLIST` projects allowed assistant-writable top-level portfolio
 and action fields and removes runtime/underscore keys, including valuation
@@ -185,10 +184,10 @@ timeout copy, and other failures to connectivity copy. A 401 renders the
 sign-in message; a signed-out user (or a reload that has not yet restored the
 Firebase session) gets the same sign-in prompt and no request is sent. Provider
 failures now surface as the deterministic `fallback` reply, so remaining proxy
-errors indicate missing `OPENROUTER_API_KEY`, policy rejections, rate limiting,
+errors indicate policy rejections, rate limiting,
 or origin/CSP mismatch. Browser bundle must contain the intended
-`VITE_ASSISTANT_API_URL`; the API key must never be a `VITE_*` variable. Worker
-secret is set with Wrangler; see `docs/README.md`.
+`VITE_ASSISTANT_API_URL`. No API key exists anywhere in this path (Workers AI
+binding); model errors are logged server-side via `console.warn`.
 
 Relevant checks: `npm run test:worker`, unit tests under
 `src/lib/assistant/`, and `e2e/assistant.spec.ts`. If changing a request,
@@ -214,9 +213,9 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    is scanned by regex prompt policy. Provider receives context serialized as
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
-5. Worker applies IP limiter then calls OpenRouter with configured model list,
-   referer/title metadata, `max_tokens:180`, `stream:false`, 25s timeout.
-6. Proxy extracts first response choice content, extracts proposal candidate
+5. Worker applies IP limiter then calls Workers AI
+   (`@cf/meta/llama-3.1-8b-instruct`, `max_tokens:180`) via the `AI` binding.
+6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
    response callback; `pendingProposal` is single-slot module memory. Request
@@ -232,12 +231,11 @@ explain plain language, use INR, not reveal/request PII, propose only minimal
 top-level JSON, and leave all mutations for explicit client approval. Production
 Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
-Shared upstream config defaults to `openrouter/free`, `qwen/qwen3.8-27b:free`,
-and `google/gemma-4-31b-it:free`. `OPENROUTER_FALLBACK_MODELS` comma-separated
-replaces defaults; whitespace/empty entries removed, deduplicated with default
-model first, and list capped at three. Upstream error parser extracts common
-JSON `error`, nested message, or top-level message fields; Worker bounds detail
-to 200 characters in the HTTP response.
+Inference is fixed to `@cf/meta/llama-3.1-8b-instruct` through the Workers AI
+binding (`[ai] binding = "AI"` in `worker/wrangler.toml`) — the platform-native
+path requiring no external key. (History: this replaced an OpenRouter
+integration whose stored API key began failing instantly in Dec 2026, and
+whose hand-maintained free-model list contained a nonexistent model ID.)
 
 ## Consent/storage implications
 
@@ -293,8 +291,7 @@ an intervening edit causes a safe no-op.
 | Browser request abort after configured timeout | “Request timed out” | no mutation |
 | Proxy validation / policy error | API error text and toast | no mutation |
 | Rate limiter unavailable/limit exceeded | 503/429 response | no mutation |
-| OpenRouter non-2xx | 502 with bounded provider detail | no mutation |
-| Worker upstream timeout | 504 | no mutation |
+| Workers AI error/empty response | deterministic `fallback` reply (200) | no mutation |
 | No proposal extraction | reply only | no write workflow |
 | Invalid proposal | validation error/audit row | no mutation |
 | No write consent | review notice | proposal not applied |

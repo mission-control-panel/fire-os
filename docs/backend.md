@@ -4,7 +4,8 @@
 
 FIRE OS has no general application API server. Static UI is hosted by Firebase
 Hosting, user portfolio storage/auth use Firebase Auth + Cloud Firestore, and
-the Assistant runs through a Cloudflare Worker proxy to OpenRouter. Public
+the Assistant runs in the same Cloudflare Worker via the Workers AI binding
+(no external API key). Public
 market APIs are called from the browser through their clients.
 
 ## Identity and storage lifecycle
@@ -165,8 +166,8 @@ prices, mutate the portfolio or imply a recommendation or trade.
 
 ## Assistant endpoint
 
-Production Worker is configured in `worker/wrangler.toml`; secret binding is
-`OPENROUTER_API_KEY`, rate limiter binding is `ASSISTANT_RATE_LIMITER`. The
+Production Worker is configured in `worker/wrangler.toml`; AI binding is `AI`
+(Workers AI, no API-key secret), rate limiter binding is `ASSISTANT_RATE_LIMITER`. The
 endpoint accepts OPTIONS and `POST /api/assistant/query`. Authentication comes
 first: the browser sends a Firebase ID token as `Authorization: Bearer`, and
 the Worker verifies it before any other work — RS256 signature against Google's
@@ -181,8 +182,8 @@ and matching latest question, blocks destructive/PII prompts, then applies the
 rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
-to OpenRouter, max 180 output tokens and 25s upstream timeout. A non-2xx or
-timed-out upstream returns HTTP 200 with a deterministic `{ reply, fallback:
+to Workers AI (`@cf/meta/llama-3.1-8b-instruct`), max 180 output tokens. A
+model error returns HTTP 200 with a deterministic `{ reply, fallback:
 true }` so the client degrades gracefully instead of surfacing an opaque
 provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it
 must include every host that serves the UI, or the Assistant fails CORS in
@@ -191,8 +192,8 @@ the browser can send the token cross-origin. See [AI](ai.md) for exact
 validation, response shape, prompt and proposal handling.
 
 There is no local Assistant proxy: the Worker is the only implementation. For
-local Worker work run `npx wrangler dev --config worker/wrangler.toml` with
-`OPENROUTER_API_KEY` in `.dev.vars`, and point `VITE_ASSISTANT_API_URL` at the
+local Worker work run `npx wrangler dev --config worker/wrangler.toml` (the AI
+binding needs no key; local dev may mock it), and point `VITE_ASSISTANT_API_URL` at the
 local Wrangler URL (otherwise the browser calls the deployed Worker).
 
 ## Market endpoints
@@ -206,6 +207,7 @@ public CORS proxy or a key compiled into the bundle. Routes accept `GET` (CORS
 | `GET /api/market/nifty` | Yahoo `^NSEI` `interval=1d&range=5y` | 1h | `level`, `high52w`, `points[]`, `source`, `timestamp`, `stale` |
 | `GET /api/market/currency?from=&to=` | Yahoo `{FROM}{TO}=X` daily | 24h | `from`, `to`, `rate`, `source`, `timestamp`, `stale` |
 | `GET /api/market/quote?symbol=` | Yahoo `{symbol}` daily | 15m | `symbol`, `price`, `currency`, `source`, `timestamp`, `stale` |
+| `GET /api/market/nav/{schemeCode}` | MFAPI `{schemeCode}` full-life passthrough | 4h | MFAPI payload (`status`, `data[]`) plus `source`, `timestamp`, `stale` |
 
 Each response is cached with the Cache API, keyed by path+query. A fresh hit is
 served directly; an expired hit is served with `stale: true` when the upstream
@@ -217,8 +219,8 @@ client rather than breaking the charts.
 
 ## Configuration and deployment
 
-Root `.env.example` describes browser config. `OPENROUTER_API_KEY` is a server
-secret only. Build injects `VITE_*` variables; they are public by design.
+Root `.env.example` describes browser config. No server API key exists (Workers
+AI binding). Build injects `VITE_*` variables; they are public by design.
 Hosting CSP, COOP, X-Frame-Options and related headers are configured in
 `firebase.json`; CSP connect-src allows Firebase, the Assistant/market Worker
 and MFAPI. Hosting SPA rewrites all paths to `/index.html`, with
