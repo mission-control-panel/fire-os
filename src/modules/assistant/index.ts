@@ -14,7 +14,8 @@ import {
   classifyProposal,
   consentScope,
   defaultConsent,
-  hasConfirmedAssistantAction,
+  normalizeConversationMessages,
+  proposalStateFingerprint,
   queryAssistant,
   readAssistantAudit,
   readConsent,
@@ -32,9 +33,9 @@ import {
 import {
   getPortfolioStorageKey,
   persistPortfolioState,
-  undoLastSavedPortfolioChange,
 } from '../../lib/storage';
 import { recordPortfolioSnapshot } from '../../lib/snapshot-history';
+import { canUndoAssistantAction, recordAssistantUndo, undoLastAssistantAction } from '../../lib/assistant/undo';
 import { CONFIG } from '../../lib/config';
 import { getOptionalAuth } from '../../lib/firebase';
 import { showToast, createModal, closeModal } from '../ui';
@@ -64,6 +65,8 @@ let pendingProposal: {
   question: string;
   proposedChanges: Record<string, unknown>;
   context: SanitizedContext;
+  fingerprint: string;
+  scope: string;
 } | null = null;
 const MAX_CONVERSATION_MESSAGES = 12;
 
@@ -281,17 +284,17 @@ async function handleDeepChatRequest(
         role: message.role === 'ai' ? ('assistant' as const) : ('user' as const),
         content: message.text ?? '',
       }))
-      .filter((message) => message.content.trim())
-      .slice(-MAX_CONVERSATION_MESSAGES);
+      .filter((message) => message.content.trim());
+    const normalizedMessages = normalizeConversationMessages(requestMessages).slice(-MAX_CONVERSATION_MESSAGES);
     const data = await queryAssistant(question, contextSummary, {
       sendExact: contextSummary.sendExact,
-      messages: requestMessages,
+      messages: normalizedMessages,
       idToken,
     });
 
     const reply = data.reply || 'No reply received.';
     pendingProposal = data.proposedChanges
-      ? { question, proposedChanges: data.proposedChanges, context: contextSummary }
+      ? { question, proposedChanges: data.proposedChanges, context: contextSummary, fingerprint: proposalStateFingerprint(activeContext.state), scope: getScope() }
       : null;
     signals.onResponse({ text: reply });
   } catch (err) {
@@ -396,6 +399,9 @@ function renderAssumptions(context: SanitizedContext): HTMLElement {
     ['Net worth', context.netWorthRange],
     ['FI target', context.fiTargetRange],
     ['Annual expenses', context.profileMasked.annualExpenses],
+    ['Retirement outlook', `${context.retirementProjection.status} · eligible ${context.retirementProjection.fireEligibleCorpusRange}`],
+    ['Safety runway', `${context.safety.runway} · accessible ${context.safety.accessibleValueRange}`],
+    ['Crash / drift', `${context.safety.crashStatus} · ${context.safety.driftActions === 'unavailable' ? 'drift unavailable' : `${context.safety.driftActions} action(s)`}`],
     ['Holdings', holdingsLabel(context.holdingsSummary)],
     ['Market data', marketLabel(context.nifty50)],
     ['Precision', context.sendExact ? 'Exact figures sent' : 'Range estimates only'],
@@ -419,7 +425,7 @@ function renderAssumptions(context: SanitizedContext): HTMLElement {
 
 function renderProposalCard(
   messages: HTMLElement,
-  proposal: { question: string; proposedChanges: Record<string, unknown>; context: SanitizedContext }
+  proposal: { question: string; proposedChanges: Record<string, unknown>; context: SanitizedContext; fingerprint: string; scope: string }
 ): void {
   if (!activeContext) return;
   const { question, proposedChanges, context } = proposal;
@@ -551,10 +557,10 @@ function renderProposalCard(
           refreshAuditSection();
           return;
         }
-        void commitProposal(card, messages, question, proposedChanges, diff, cloudSave);
+        void commitProposal(card, messages, question, proposedChanges, diff, cloudSave, proposal.fingerprint, proposal.scope);
       });
     } else {
-      void commitProposal(card, messages, question, proposedChanges, diff, cloudSave);
+      void commitProposal(card, messages, question, proposedChanges, diff, cloudSave, proposal.fingerprint, proposal.scope);
     }
   });
 
@@ -667,10 +673,40 @@ async function commitProposal(
   question: string,
   proposedChanges: Record<string, unknown>,
   diff: ProposalDiffEntry[],
-  cloudSave: boolean
+  cloudSave: boolean,
+  expectedFingerprint: string,
+  expectedScope: string
 ): Promise<void> {
   if (!activeContext) return;
   const state = activeContext.state;
+
+  if (!readConsent(getScope()).allowWrites) {
+    appendAssistantAction(getScope(), {
+      question: question.slice(0, 200),
+      diff,
+      decision: 'validation-failed',
+      cloudSaved: false,
+      notes: ['Write consent was revoked after the proposal review.'],
+    });
+    card.remove();
+    appendMessage(messages, 'assistant-note', 'Write access was revoked; nothing was changed.');
+    refreshAuditSection();
+    return;
+  }
+
+  if (getScope() !== expectedScope || proposalStateFingerprint(state) !== expectedFingerprint) {
+    appendAssistantAction(getScope(), {
+      question: question.slice(0, 200),
+      diff,
+      decision: 'validation-failed',
+      cloudSaved: false,
+      notes: ['Proposal is stale because portfolio state changed after review.'],
+    });
+    card.remove();
+    appendMessage(messages, 'assistant-note', 'Proposal is stale; nothing was changed. Ask the assistant again.');
+    refreshAuditSection();
+    return;
+  }
 
   const validation = applyAssistantProposal(state, proposedChanges);
   if (!validation.ok) {
@@ -688,7 +724,21 @@ async function commitProposal(
 
   // Snapshot pre-change state so Undo works even before saveData runs
   const storageKey = getPortfolioStorageKey();
-  if (storageKey) recordPortfolioSnapshot(storageKey, stripRuntime(state));
+  const beforeSnapshot = stripRuntime(state);
+  if (!storageKey || !recordAssistantUndo(storageKey, beforeSnapshot, proposalStateFingerprint(validation.candidate))) {
+    appendAssistantAction(getScope(), {
+      question: question.slice(0, 200),
+      diff,
+      decision: 'validation-failed',
+      cloudSaved: false,
+      notes: ['Assistant undo storage is unavailable; nothing was changed.'],
+    });
+    card.remove();
+    appendMessage(messages, 'assistant-note', 'Assistant undo is unavailable; nothing was changed.');
+    refreshAuditSection();
+    return;
+  }
+  if (storageKey) recordPortfolioSnapshot(storageKey, beforeSnapshot);
 
   applyValidatedProposal(state, proposedChanges);
 
@@ -771,14 +821,16 @@ function refreshAuditSection(): void {
     list.appendChild(item);
   }
 
-  undoBtn.disabled = !hasConfirmedAssistantAction(getScope());
+  const storageKey = getPortfolioStorageKey();
+  undoBtn.disabled = !storageKey || !activeContext || !canUndoAssistantAction(storageKey, activeContext.state);
 }
 
 async function handleUndo(): Promise<void> {
   if (!activeContext) return;
   const state = activeContext.state;
-  if (!undoLastSavedPortfolioChange(state)) {
-    showToast('No previous snapshot to restore.', 4000, 'warning');
+  const storageKey = getPortfolioStorageKey();
+  if (!storageKey || !undoLastAssistantAction(storageKey, state)) {
+    showToast('The last assistant change is no longer undoable because the portfolio changed.', 4000, 'warning');
     return;
   }
   try {

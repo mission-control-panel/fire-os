@@ -1,6 +1,13 @@
 import type { FireOSState } from '../../types/state';
-import { checkWatchdogRules, floatIndicator, calculateAllocationDrift } from '../../core/feature-ports';
-import { resolveFundBucket, bucketTargets, DEFAULT_FUND_BUCKETS } from '../../lib/fundMatcher';
+import { checkWatchdogRules, floatIndicator } from '../../core/feature-ports';
+import { portfolioSafetyReport } from '../financial-safety/safety-engine';
+import { planGoal } from './goal-planning';
+import { assessInsuranceNeeds, goalShortfallForInsurance, safeInsuranceSum } from '../insurance/insurance-planning';
+import { formatCurrency } from '../../lib/formatters';
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
+}
 
 export interface ActionItem {
   id: string;              // Unique key for checkbox persistence
@@ -62,7 +69,20 @@ export function generateActionItems(state: FireOSState): ActionItem[] {
   // 3 & 4. Insurance (urgent / this-month)
   const ins = state.insurance;
   const annualIncome = state.profile.monthlyIncome ? state.profile.monthlyIncome * 12 : 0;
-  if (!ins || (ins.termLife.currentCover === 0 && ins.health.currentCover === 0)) {
+  const insuranceNeeds = ins ? assessInsuranceNeeds({
+    annualIncome,
+    dependents: Math.max(0, ins.health.familySize - 1),
+    outstandingDebt: safeInsuranceSum(Object.values(state.liabilities ?? {}).map((liability) => Math.max(0, liability.amount || 0))),
+    futureGoalShortfall: goalShortfallForInsurance(state),
+    accessibleAssets: portfolioSafetyReport(state).liquidity.status === 'available' ? portfolioSafetyReport(state).liquidity.accessibleValue : null,
+    familySize: ins.health.familySize,
+    currentTermCover: ins.termLife.currentCover,
+    currentHealthCover: ins.health.currentCover,
+    legacyTermExpiryDate: ins.termLife.expiryDate,
+    legacyHealthExpiryDate: ins.health.expiryDate,
+    policies: ins.policies,
+  }) : null;
+  if (!ins || (insuranceNeeds?.currentTermCover === 0 && insuranceNeeds.currentHealthCover === 0)) {
     addAction({
       id: 'insurance-missing',
       priority: 'urgent',
@@ -71,12 +91,10 @@ export function generateActionItems(state: FireOSState): ActionItem[] {
       description: 'Set up your insurance data in the Insurance tab to evaluate your protection.',
     });
   } else {
-    const requiredTerm = Math.max(annualIncome * 10, 10000000);
-    const requiredHealth = ins.health.familySize <= 2 ? 2000000 : 5000000;
-    
     let gaps = [];
-    if (ins.termLife.currentCover < requiredTerm) gaps.push(`term gap ₹${Math.round((requiredTerm - ins.termLife.currentCover) / 100000)}L`);
-    if (ins.health.currentCover < requiredHealth) gaps.push(`health gap ₹${Math.round((requiredHealth - ins.health.currentCover) / 100000)}L`);
+    if (insuranceNeeds?.status === 'insufficient-data') gaps.push('term gap requires refreshed debt, goal and accessible-asset data');
+    else if (insuranceNeeds?.termGap && insuranceNeeds.termGap > 0) gaps.push(`term gap ₹${Math.round(insuranceNeeds.termGap / 100000)}L`);
+    if (insuranceNeeds?.healthGap && insuranceNeeds.healthGap > 0) gaps.push(`health gap ₹${Math.round(insuranceNeeds.healthGap / 100000)}L`);
     
     if (gaps.length > 0) {
       addAction({
@@ -90,32 +108,7 @@ export function generateActionItems(state: FireOSState): ActionItem[] {
   }
 
   // 5. Portfolio drift > 5% (this-month)
-  const buckets = state.fundBuckets?.length ? state.fundBuckets : DEFAULT_FUND_BUCKETS;
-  const holdings: Record<string, number> = {};
-  for (const bucket of buckets) holdings[bucket.id] = 0;
-
-  const processFund = (fund: { name: string; bucketId?: string; schemeCode?: string; units: number }) => {
-    const schemeCode = fund.schemeCode || '';
-    const nav = schemeCode ? state.nav[schemeCode]?.nav ?? 0 : 0;
-    const value = fund.units * nav;
-    if (value > 0) {
-      const bucketId = resolveFundBucket({ name: fund.name }, buckets);
-      holdings[bucketId] = (holdings[bucketId] ?? 0) + value;
-    }
-  };
-
-  if (state.sip) {
-    Object.values(state.sip).forEach(processFund);
-  }
-  if (state.mf) {
-    Object.values(state.mf).forEach(processFund);
-  }
-
-  const targetFundValue = Object.values(holdings).reduce((sum, value) => sum + value, 0);
-  const otherHoldingsValue = Object.values(state.otherHoldings || {})
-    .reduce((sum, holding) => sum + (holding.amount || 0), 0);
-  const totalValue = targetFundValue + otherHoldingsValue;
-  const drift = calculateAllocationDrift(holdings, totalValue, bucketTargets(buckets));
+  const drift = portfolioSafetyReport(state).allocation;
   if (drift.recommendations.length > 0) {
     addAction({
       id: `portfolio-drift-${currentYear}-${currentMonth}`,
@@ -183,17 +176,31 @@ export function generateActionItems(state: FireOSState): ActionItem[] {
 
   // 9. Goal SIP start approaching (< 6 months) (upcoming)
   for (const goal of state.goals ?? []) {
-    if (!goal.targetDate || !goal.monthlyContribution) continue;
-    const [gYear, gMonth] = goal.targetDate.split('-').map(Number);
-    const goalStart = new Date(gYear, gMonth - 1, 1);
-    const monthsToStart = (goalStart.getTime() - now.getTime()) / (1000 * 3600 * 24 * 30);
-    if (monthsToStart > 0 && monthsToStart < 6) {
+    const plan = planGoal(goal, { today: now });
+    if (plan.status === 'overdue') {
+      addAction({
+        id: `goal-overdue-${goal.id}`,
+        priority: 'urgent',
+        category: 'review',
+        title: `Replan ${goal.name}`,
+        description: `This goal is overdue by ${Math.abs(plan.monthsRemaining)} month${Math.abs(plan.monthsRemaining) === 1 ? '' : 's'}. Update the target date or funding assumptions.`,
+      });
+    } else if (plan.status === 'underfunded' && plan.requiredMonthlyContribution !== null) {
+      addAction({
+        id: `goal-funding-gap-${goal.id}`,
+        priority: 'this-month',
+        category: 'invest',
+        title: `Close ${goal.name} funding gap`,
+        description: `Plan ${formatCurrency(plan.requiredMonthlyContribution, 0)}/mo; current contribution leaves a ${formatCurrency(plan.contributionGap ?? 0, 0)}/mo gap after inflation.`,
+      });
+    }
+    if (plan.monthsRemaining > 0 && plan.monthsRemaining < 6 && goal.monthlyContribution) {
       addAction({
         id: `goal-sip-approaching-${goal.id}`,
         priority: 'upcoming',
         category: 'invest',
         title: `Prepare for ${goal.name} SIP`,
-        description: `${goal.name} SIP (₹${goal.monthlyContribution}/mo) starts in ${Math.ceil(monthsToStart)} months (${goal.targetDate}). Ensure cashflow.`,
+        description: `${goal.name} SIP (₹${goal.monthlyContribution}/mo) starts in ${Math.ceil(plan.monthsRemaining)} months (${goal.targetDate}). Ensure cashflow.`,
       });
     }
   }
@@ -259,14 +266,14 @@ export function renderActionItems(state: FireOSState): string {
   }
   
   return items.map(item => `
-    <label class="action-item action-item--${item.priority} ${item.completed ? 'action-item--completed' : ''}">
-      <input type="checkbox" data-action-id="${item.id}" ${item.completed ? 'checked' : ''} class="cursor-pointer action-checkbox">
+    <label class="action-item action-item--${escapeHtml(item.priority)} ${item.completed ? 'action-item--completed' : ''}">
+      <input type="checkbox" data-action-id="${escapeHtml(item.id)}" ${item.completed ? 'checked' : ''} class="cursor-pointer action-checkbox">
       <div class="action-content">
         <div class="action-header">
-          <span class="action-category-badge">${item.category}</span>
-          <span class="action-title" style="font-weight: 500;">${item.title}</span>
+          <span class="action-category-badge">${escapeHtml(item.category)}</span>
+          <span class="action-title" style="font-weight: 500;">${escapeHtml(item.title)}</span>
         </div>
-        <span class="action-desc" style="display: block; font-size: 0.9rem; opacity: 0.8; margin-top: 0.25rem;">${item.description}</span>
+        <span class="action-desc" style="display: block; font-size: 0.9rem; opacity: 0.8; margin-top: 0.25rem;">${escapeHtml(item.description)}</span>
       </div>
     </label>
   `).join('');

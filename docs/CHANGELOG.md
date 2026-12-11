@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **MF Central guided CAS refresh** (FIRE26-24..31, free/browser-only): Profile
+  gains a "Refresh via MF Central" new-tab link to the verified sign-in entry
+  with explicit return-and-upload steps; manual CAS import remains. Local PDF
+  validation, in-memory-only password prompt, Summary/Detailed CAS detection
+  with best-effort detailed transaction import into the canonical ledger,
+  stale-statement guard, non-destructive merge commit, and a bounded
+  metadata-only `casImports` history shown on Profile and the dashboard.
+  Deterministic read-only assistant tools (FIRE26-21) ground chat context in
+  the same calculation engines the UI uses.
 - **Goal Wizard**: new `/goals` route (React component) for creating, editing, deleting and reordering financial planning goals. The wizard renders the `Goal` type from `src/types/state.ts` — name, kind, target amount, target date, monthly contribution, priority and risk bucket — and persists goals directly onto `appState.goals`. Uses the shared UI kit (`Button`, `Input`, `Card`, `Select`).
 - **Select options prop**: `src/app/ui/Select.tsx` now accepts a pre-computed `options` array in addition to `children`, so consumers can pass option lists declaratively instead of wrapping `SelectItem` elements by hand.
 - **SWP Scheduler UI**: enhanced SWP Scheduler with fund bucket selection, redemption plan table, and monthly withdrawal configuration. Users can now configure monthly withdrawal amount, start date, fund redemption order, and view a summary of projected redemptions.
