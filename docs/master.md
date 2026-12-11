@@ -12,7 +12,7 @@ It targets Indian FIRE planning: profile, holdings and liabilities; market
 values; FI and retirement planning; insurance; tax planning; ESOP valuation; and
 review guidance. Guest portfolios remain in browser storage. Firebase-authenticated
 users get UID-scoped local storage plus Firestore synchronization. The Assistant
-is a separate proxy request to a Cloudflare Worker (Workers AI inference).
+is a separate proxy request to a Cloudflare Worker (OpenRouter free-model inference).
 
 ```text
 src/index.html -> src/main.ts
@@ -20,7 +20,7 @@ src/index.html -> src/main.ts
   -> UI feature modules -> FeaturePorts -> API clients / calculations
   -> guest: localStorage
   -> signed-in: localStorage -> SyncCoordinator -> Firestore
-  -> Assistant: sanitized summary -> Worker -> Workers AI
+  -> Assistant: sanitized summary -> Worker -> OpenRouter
   -> bootstrap seam -> React 19 shell (src/app) -> routes -> FeatureRegistry
 ```
 
@@ -344,14 +344,14 @@ POSTs to `/api/assistant/query`. The Worker verifies the token (signature,
 issuer, audience, expiry), validates the request and
 extracted-proposal envelopes with Zod in `shared/assistant-policy.js`, applies
 the separate prompt regex policy, rate limits per user (with a per-IP guard),
-forwards a system prompt and conversation to Workers AI
-(`@cf/meta/llama-3.2-3b-instruct` via the native `AI` binding), extracts only a
+forwards a system prompt and conversation to OpenRouter
+(`meta/muse-ember-1.1:free`, then `openrouter/free` router fallback), extracts only a
 complete plain or fenced JSON proposal from model output, and returns the reply — a deterministic fallback
 reply when the model is unavailable. Signed-out users get a sign-in prompt and
 no request is sent.
 The same Worker serves the read-only `GET /api/market/*` Yahoo proxy with
 Cache-API TTLs and stale fallback.
-No external API key exists (Workers AI binding replaced OpenRouter in Dec 2026 after its stored key began failing instantly). `PERSISTED_ALLOWLIST` remains the
+The `OPENROUTER_API_KEY` credential remains server-side. `PERSISTED_ALLOWLIST` remains the
 server's top-level output projection and excludes valuation caches and privacy
 controls; the browser recursively merges assistant-writable proposal sections
 into a candidate and validates the full persisted state before review or
@@ -365,10 +365,11 @@ boundaries are in [AI reference](ai.md).
 
 - Browser public config: `VITE_FIREBASE_*`, optional
   `VITE_ASSISTANT_API_URL` (Assistant + market Worker base); see `.env.example`.
-- Worker config: AI binding (`[ai] binding = "AI"`) + rate limiter in
-  `worker/wrangler.toml`; no API-key secret (public `FIREBASE_PROJECT_ID` var
-  keys the ID-token verification).
-- Local Worker dev: `npx wrangler dev --config worker/wrangler.toml`.
+- Worker secret: `OPENROUTER_API_KEY` (set in the Cloudflare dashboard, never
+  in repo/env); routing/limits + observability in `worker/wrangler.toml`
+  (public `FIREBASE_PROJECT_ID` var keys the ID-token verification).
+- Local Worker dev: `npx wrangler dev --config worker/wrangler.toml` with
+  `OPENROUTER_API_KEY` in `.dev.vars`.
 - Hosting headers/CSP, app rewrites, auth domains and Firestore paths are in
   `firebase.json` and `firestore.rules`.
 - Tests: `npm test`, `npm run test:worker`,
@@ -492,7 +493,7 @@ inputs/triggers; it does not interact with an employer equity plan.
 ### Assistant question and guarded write
 
 Chat latest transcript -> normalized alternating suffix (max 12) -> on-demand
-Nifty fetch -> summarized context -> proxy policy/limits -> Workers AI response
+Nifty fetch -> summarized context -> proxy policy/limits -> OpenRouter response
 -> client displays response -> recursively validates any assistant-writable
 proposal -> consent check -> review diff -> scope/fingerprint check -> optional
 provider reauth -> snapshot -> confirmed local save and optional cloud sync ->

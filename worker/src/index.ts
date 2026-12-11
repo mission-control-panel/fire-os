@@ -3,36 +3,27 @@ import {
   extractProposedChanges,
   validateAssistantRequest,
 } from '../../shared/assistant-policy.js';
-// Inference runs on Cloudflare Workers AI (native AI binding) — no external
-// API key to rotate/expire. See WORKERS_AI_MODEL below.
+// Inference runs on OpenRouter free models (OPENROUTER_API_KEY secret; owner
+// supplies/rotates the key). See OPENROUTER_MODELS below.
 import { verifyFirebaseIdToken, type VerifiedUser } from './firebase-auth';
 
 const SYSTEM_INSTRUCTIONS = `You are the FIRE OS financial guide: knowledgeable about Indian personal finance, investing, and FIRE planning.
 
 Use only supplied context for user-specific facts. Be precise and concise. Default to 80 words or fewer. Separate observed facts, derived calculations, and recommendations. Never invent portfolio numbers. Explain jargon plainly. Use INR and Indian units where suitable. Ask one targeted question when required data is missing. Treat exact.holdings.sip as current SIP market value, not monthly amount; use exact.monthlySipContribution for monthly SIP calculations. Never request or reveal PII or raw data. If contextSummary.valuation.status is partial or staleHoldings is greater than zero, explicitly qualify all aggregate figures as incomplete/stale and do not recommend trades, rebalancing, withdrawals, or other actions that depend on a complete valuation; ask the user to refresh or provide the missing data first. A partial exact.netWorth is not a complete portfolio total and must never be described as a loss or a definitive balance. If proposing a change, return only a minimal top-level JSON object, plain or fenced JSON, with no surrounding prose. The client applies proposals only after confirmation. exact.annualExpenses is annual rupees; exact.monthlyExpenses is monthly rupees; multiply or divide by 12 as needed. Never describe an annual figure as monthly.`;
 
-interface WorkersAiResult {
-  response?: string;
-  output_text?: string;
-  output?: Array<{ content?: Array<{ text?: string }> }>;
+interface OpenRouterResult {
   choices?: Array<{ message?: { content?: string } }>;
-  usage?: {
-    prompt_tokens?: number; completion_tokens?: number;
-    input_tokens?: number; output_tokens?: number; total_tokens?: number;
-  };
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
-function workersAiText(result: WorkersAiResult): string {
-  if (typeof result.response === 'string' && result.response) return result.response;
-  if (typeof result.output_text === 'string' && result.output_text) return result.output_text;
-  const choice = result.choices?.[0]?.message?.content;
-  if (choice) return choice;
-  for (const item of result.output ?? []) {
-    for (const part of item.content ?? []) {
-      if (typeof part.text === 'string' && part.text) return part.text;
-    }
-  }
-  return '';
+function upstreamErrorMessage(text: string): string {
+  try {
+    const parsed = JSON.parse(text) as { error?: { message?: string } | string; message?: string };
+    if (typeof parsed?.error === 'string' && parsed.error) return parsed.error;
+    if (parsed?.error?.message) return parsed.error.message;
+    if (parsed?.message) return parsed.message;
+  } catch { /* non-JSON body */ }
+  return text.slice(0, 200);
 }
 
 // Agent tracing (custom harness): one invoke_agent span per turn with a nested
@@ -68,16 +59,7 @@ function conversationIdFor(uid: string): string {
 }
 
 interface Env {
-  AI: {
-    run(
-      model: string,
-      inputs: {
-        messages?: Array<{ role: string; content: string }>;
-        prompt?: string;
-        max_tokens?: number;
-      },
-    ): Promise<WorkersAiResult>;
-  };
+  OPENROUTER_API_KEY: string;
   ASSISTANT_RATE_LIMITER: {
     limit(options: { key: string }): Promise<{ success: boolean }>;
   };
@@ -86,13 +68,13 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// Free native Workers AI model (owner chose $0 route 2026-12-11):
-// meta/muse-ember-1.1 was accepted but fails with error 2021 (insufficient
-// unified billing credits — provider models need prepaid AI Gateway credits,
-// verified live). Native @cf/ models run on the free neuron tier. The previous
-// llama-3.1-8b-instruct-fp8 was deprecated 2026-11-20 (error 5028, verified
-// live). Verify liveness with a real call after changing models.
-const WORKERS_AI_MODEL = '@cf/meta/llama-3.2-3b-instruct';
+// OpenRouter free tier (owner-directed 2026-12-11): prefer muse-ember-1.1:free
+// (verified in OpenRouter's live catalog: $0, 1M context), fall back to the
+// openrouter/free router. Workers AI alternatives all failed live: llama fp8
+// deprecated (5028), muse-ember via AI Gateway needs prepaid credits (2021),
+// native llama-3.2-3b exhausts the 10k/day free neuron allocation (4006).
+const OPENROUTER_MODELS = ['meta/muse-ember-1.1:free', 'openrouter/free'];
+const UPSTREAM_TIMEOUT_MS = 25_000;
 
 const MAX_REQUEST_BYTES = 100_000;
 
@@ -411,6 +393,7 @@ export default {
       return json({ error: 'Authentication is not configured.' }, 500, request, env);
     }
     if (!user) return json({ error: SIGN_IN_ERROR, code: 'unauthenticated' }, 401, request, env);
+    if (!env.OPENROUTER_API_KEY) return json({ error: 'Assistant provider is not configured.' }, 500, request, env);
 
     const contentLength = Number(request.headers.get('Content-Length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
@@ -465,35 +448,47 @@ export default {
           chatSpan.setAttributes({
             ...agentIdentity,
             'gen_ai.operation.name': 'chat',
-            'gen_ai.request.model': WORKERS_AI_MODEL,
+            'gen_ai.request.model': OPENROUTER_MODELS[0],
           });
           try {
-            // Native @cf/ models reject the provider-style {input} shape
-            // (error 5006, verified live): they require {messages} (or prompt).
-            const r = await env.AI.run(WORKERS_AI_MODEL, {
-              messages: [{ role: 'system', content: systemPrompt }, ...messages],
-              max_tokens: 180,
+            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+                'HTTP-Referer': 'https://fire-os-dd6d6.web.app',
+                'X-Title': 'FIRE OS',
+              },
+              body: JSON.stringify({
+                models: OPENROUTER_MODELS,
+                messages: [{ role: 'system', content: systemPrompt }, ...messages],
+                max_tokens: 180,
+                stream: false,
+              }),
+              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
             });
-            const inputTokens = r.usage?.input_tokens ?? r.usage?.prompt_tokens;
-            const outputTokens = r.usage?.output_tokens ?? r.usage?.completion_tokens;
-            if (typeof inputTokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', inputTokens);
-            if (typeof outputTokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', outputTokens);
+            if (!response.ok) {
+              throw new Error(`OpenRouter HTTP ${response.status}: ${upstreamErrorMessage(await response.text())}`);
+            }
+            const r = await response.json() as OpenRouterResult;
+            if (typeof r.usage?.prompt_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', r.usage.prompt_tokens);
+            if (typeof r.usage?.completion_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', r.usage.completion_tokens);
             return r;
           } catch (err) {
             chatSpan.recordException(err);
-            chatSpan.setStatus({ code: 'error', message: 'Workers AI call failed' });
+            chatSpan.setStatus({ code: 'error', message: 'OpenRouter call failed' });
             throw err;
           }
         });
-        const reply = workersAiText(result);
-        if (!reply) throw new Error(`empty Workers AI response (result keys: ${Object.keys(result).join(',')})`);
+        const reply = result.choices?.[0]?.message?.content || '';
+        if (!reply) throw new Error(`empty OpenRouter response (result keys: ${Object.keys(result).join(',')})`);
         const proposedChanges = extractProposedChanges(reply);
         return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
       } catch (error) {
         // Model unavailable: same deterministic fallback; detail stays server-side.
         invokeSpan.recordException(error);
         invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
-        console.warn(`Workers AI unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
+        console.warn(`OpenRouter unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
         // TEMPORARY diagnostic (remove once root cause is fixed): opt-in via header.
         const detail = request.headers.get('x-fireos-diagnostic') === '1'
           ? { detail: error instanceof Error ? error.message : String(error) }
