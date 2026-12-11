@@ -23,8 +23,8 @@ jobs:
     name: Policy validator tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Compile the validator
@@ -42,8 +42,8 @@ jobs:
       GH_TOKEN: ${{ secrets.GH_PROJECTS_READ_TOKEN }}
       PROJECT_ID: ${{ vars.GH_PROJECT_NODE_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Validate read-only audit credentials
@@ -65,7 +65,7 @@ jobs:
             --output governance-report.json
       - name: Upload audit evidence
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: governance-audit-report
           path: governance-report.json

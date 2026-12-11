@@ -7,12 +7,12 @@ compatibility_date = "2026-03-01"
 # firebaseapp.com, web.app, the local dev server, and the Cloudflare Workers domain
 # added when hosting moves off Firebase (see docs/CHANGELOG.md).
 ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173"
-OPENROUTER_HTTP_REFERER = "https://fire-os-dd6d6.web.app"
 # Public Firebase project id; the Worker verifies ID-token issuer/audience against it.
 FIREBASE_PROJECT_ID = "fire-os-dd6d6"
-
-[secrets]
-required = ["OPENROUTER_API_KEY"]
+# OPENROUTER_API_KEY is set as a Worker secret in the Cloudflare dashboard
+# (Workers & Pages → fire-os-assistant → Settings → Variables & Secrets).
+# It is deliberately not in [secrets] required, so deploys never fail on it;
+# the Worker returns 500 'Assistant provider is not configured' until set.
 
 [[ratelimits]]
 name = "ASSISTANT_RATE_LIMITER"
@@ -22,3 +22,11 @@ namespace_id = "4029617281"
   [ratelimits.simple]
   limit = 20
   period = 60
+
+# Agent tracing: 100% sampling, metadata only (no message/tool payloads stored).
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[observability.agents]
+enabled = true

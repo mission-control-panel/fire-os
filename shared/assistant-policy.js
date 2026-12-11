@@ -30,6 +30,29 @@ const latestMessageSchema = messageSchema.refine((message) => message.role === '
   message: 'last message must match question',
 });
 const proposalEnvelopeSchema = z.record(z.string(), z.unknown());
+const ASSISTANT_WRITABLE_KEYS = new Set([
+  'profile',
+  'mf',
+  'fd',
+  'epf',
+  'sip',
+  'esop',
+  'bonds',
+  'otherHoldings',
+  'liabilities',
+  'demat',
+  'goals',
+  'fundBuckets',
+  'watchdogRules',
+  'swpSchedule',
+  'taxCalendar',
+  'expenses',
+  'completedActions',
+  'achievedMilestones',
+  'insurance',
+  'esopDetails',
+  'liquidationRules',
+]);
 const sendExactSchema = z.boolean();
 const messageArrayShapeSchema = z.array(z.unknown()).min(1).max(12);
 
@@ -131,21 +154,34 @@ export function validateAssistantRequest(body) {
   return null;
 }
 
+/** Parse only a complete JSON object or a fenced JSON object; never scan prose greedily. */
+function parseStructuredObject(reply) {
+  if (typeof reply !== 'string' || !reply.trim()) return null;
+  const trimmed = reply.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const source = fenced ? fenced[1].trim() : trimmed;
+  if (!source.startsWith('{') || !source.endsWith('}')) return null;
+  try {
+    const parsed = JSON.parse(source);
+    return is(proposalEnvelopeSchema, parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Strip unapproved keys and non-JSON-null values from model-proposed changes. */
 export function extractProposedChanges(reply) {
-  if (typeof reply !== 'string' || !reply) return null;
-  const match = reply.match(/\{[\s\S]*\}/);
-  if (!match) return null;
+  const parsed = parseStructuredObject(reply);
+  if (!parsed) return null;
   try {
-    const parsed = JSON.parse(match[0]);
-    if (!is(proposalEnvelopeSchema, parsed)) return null;
     const allowed = new Set(PERSISTED_ALLOWLIST);
     const filtered = {};
     for (const [key, value] of Object.entries(parsed)) {
       if (
         key.startsWith('_') ||
         ['currentUser', '_lastSavedAt', '_syncMetadata'].includes(key) ||
-        !allowed.has(key)
+        !allowed.has(key) ||
+        !ASSISTANT_WRITABLE_KEYS.has(key)
       ) {
         continue;
       }

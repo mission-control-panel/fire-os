@@ -109,7 +109,7 @@ test.describe('signed-in assistant flows', () => {
     );
     await expect(page.locator('.diff-after').first()).toContainText('5,00,000');
     await expect(page.locator('.assistant-proposal-assumptions-title')).toHaveText('Assumptions');
-    await expect(page.locator('.assistant-proposal-assumptions-list dt')).toHaveCount(7);
+    await expect(page.locator('.assistant-proposal-assumptions-list dt')).toHaveCount(10);
     await expect(page.locator('.assistant-proposal-assumptions-list')).toContainText('FI target');
     await expect(page.locator('.btn-confirm')).toBeEnabled();
     await expect(page.locator('.btn-reject')).toBeEnabled();

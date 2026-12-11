@@ -8,6 +8,7 @@ import type { CurrencyRateCacheMap, CurrencyRateData, HistoricalSeries, NiftyDat
 import type { SyncMetadata, FirebaseUser } from './firebase';
 import { migratePersistedData } from '../lib/portfolioMigrations';
 import { DEFAULT_FUND_BUCKETS } from '../lib/fundMatcher';
+import { createTransactionLedger, type TransactionLedger } from '../lib/transaction-ledger';
 import { z } from 'zod';
 
 // Firebase User type - Firebase authenticated user or null
@@ -50,6 +51,25 @@ export type GoalInflation = 'cpi' | 'education' | 'medical' | number;
 
 export type GoalRiskBucket = 'low' | 'medium' | 'high';
 
+export type InsurancePolicyKind = 'term' | 'health' | 'vehicle';
+export type InsuranceOwnerType = 'employer' | 'personal';
+
+/** User-entered policy metadata; legacy summary fields remain supported. */
+export interface InsurancePolicy {
+  id: string;
+  kind: InsurancePolicyKind;
+  ownerType: InsuranceOwnerType;
+  provider: string;
+  coverAmount: number;
+  annualPremium: number;
+  expiryDate: string;
+  deductible: number;
+  topUpCover: number;
+  dependents: number;
+  waitingPeriodMonths: number;
+  exclusions: string;
+}
+
 /** A user-defined planning goal (target, funding progress, and assumptions). */
 export interface Goal {
   id: string;
@@ -91,6 +111,28 @@ export interface EsopHolding {
   currency: string;
 }
 
+/** Employee-equity instrument tracked separately from legacy aggregate holdings. */
+export type EquityInstrumentKind = 'esop' | 'rsu' | 'espp' | 'acquired';
+
+export interface EquityGrant {
+  id: string;
+  kind: EquityInstrumentKind;
+  symbol: string;
+  currency: string;
+  grantedQuantity: number;
+  vestedQuantity: number;
+  exercisedQuantity: number;
+  soldQuantity: number;
+  strikePrice: number;
+  fairMarketValue: number;
+  valuationAsOf?: string;
+  fxToInr?: number;
+  fxAsOf?: string;
+  taxRate?: number;
+  grantDate?: string;
+  vestingDate?: string;
+}
+
 /**
  * A user-defined fund watchdog rule: a named holding plus optional thresholds to
  * watch. All thresholds are optional; a rule with none set never fires.
@@ -125,7 +167,31 @@ export interface EsopDetails {
    * product milestone year.
    */
   holdingPeriodYears?: number;
+  /** Detailed grants are optional so existing aggregate ESOP records remain valid. */
+  grants?: EquityGrant[];
 }
+
+export type CasStatementKind = 'SUMMARY' | 'DETAILED' | 'UNKNOWN';
+
+/** Metadata-only CAS import record. Never holds the PDF, its password, or investor PII. */
+export interface CasImportRecord {
+  id: string;
+  source: 'MFCENTRAL' | 'MANUAL';
+  kind: CasStatementKind;
+  asOnDate: string;
+  importedAt: string;
+  parserVersion: string;
+  fileSha256?: string;
+  fileSize: number;
+  holdingCount: number;
+  transactionCount: number;
+  added: number;
+  updated: number;
+  untouched: number;
+  status: 'COMPLETED';
+}
+
+export const MAX_CAS_IMPORTS = 20;
 
 /** Complete global application state */
 export interface FireOSState {
@@ -192,7 +258,10 @@ export interface FireOSState {
     category: string;
     amount: number;
     linkedToSWP: boolean;
+    idempotencyKey?: string;
   }>;
+  /** Versioned append-only transaction ledger; legacy portfolios start empty. */
+  transactionLedger: TransactionLedger;
 
   // Plan Tab (v3.1)
   netWorthHistory: Array<{ date: string; value: number }>;
@@ -202,8 +271,9 @@ export interface FireOSState {
   // Insurance Coverage (v3.1)
   insurance: {
     termLife: { currentCover: number; annualPremium: number; expiryDate: string; provider: string };
-    health: { currentCover: number; annualPremium: number; familySize: number; provider: string };
+    health: { currentCover: number; annualPremium: number; familySize: number; provider: string; expiryDate?: string };
     vehicle: { covered: boolean; annualPremium: number };
+    policies?: InsurancePolicy[];
   };
 
   // Sync metadata (internal use)
@@ -224,6 +294,8 @@ export interface FireOSState {
      */
     sendExactFigures: boolean;
   };
+  /** Bounded CAS import history (metadata only; newest first). */
+  casImports: CasImportRecord[];
 }
 
 /**
@@ -271,11 +343,14 @@ export const PERSISTED_STATE_KEYS = [
   'niftyHigh', 'niftyData', 'currencyRates', 'marketHistory', 'eurInr', 'eurInrData', 'alphaTrackerData',
   'goals',
   'fundBuckets',
-  'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'netWorthHistory',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant',
+  'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
 ] as const;
 
 const finiteNumberSchema = z.number();
+const equityNumberSchema = finiteNumberSchema.min(0).max(1_000_000_000_000);
+const safeIntegerSchema = z.number().refine(Number.isSafeInteger, { message: 'Expected a safe integer.' });
+const ledgerDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => Number.isFinite(Date.parse(`${value}T00:00:00Z`)));
 const timestampSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)));
 const statusSchema = z.enum(['live', 'cache-fresh', 'stale', 'manual']);
 const legacyNiftyStatusSchema = z.enum(['live', 'cache-fresh', 'manual']);
@@ -284,7 +359,11 @@ const profileSchema = z.strictObject({
   taxSlabRate: finiteNumberSchema.optional(), annualExpenses: finiteNumberSchema,
   fiTarget: finiteNumberSchema, monthlyIncome: finiteNumberSchema,
 });
-const holdingMapSchema = z.record(z.string(), z.strictObject({ amount: finiteNumberSchema, currency: z.string() }));
+const holdingMapSchema = z.record(z.string(), z.strictObject({
+  amount: finiteNumberSchema,
+  currency: z.string(),
+  earlyRedemptionPenaltyRate: exactOptional(finiteNumberSchema.min(0).max(1)),
+}));
 const otherHoldingMapSchema = z.record(z.string(), z.strictObject({
   name: z.string().min(1).refine((name) => name.trim().length > 0 && name.length <= 200),
   amount: finiteNumberSchema.min(0),
@@ -381,14 +460,38 @@ const persistedPortfolioShape = {
   watchdogRules: exactOptional(z.array(fundWatchdogRuleSchema).max(50)),
   swpSchedule: exactOptional(z.strictObject({ enabled: z.boolean(), startDate: z.string(), monthlyAmount: finiteNumberSchema, rate: finiteNumberSchema, autoExecute: z.boolean().default(false) })),
   taxCalendar: exactOptional(z.strictObject({ lastLTCGHarvestDate: z.string(), lastHarvestedAmount: finiteNumberSchema, harvestTarget: finiteNumberSchema })),
-  expenses: exactOptional(z.array(z.strictObject({ date: z.string(), category: z.string(), amount: finiteNumberSchema, linkedToSWP: z.boolean() }))),
+  expenses: exactOptional(z.array(z.strictObject({ date: z.string(), category: z.string(), amount: finiteNumberSchema, linkedToSWP: z.boolean(), idempotencyKey: z.string().optional() }))),
+  transactionLedger: exactOptional(z.strictObject({
+    schemaVersion: z.literal(1), revision: z.number().int().nonnegative(),
+    accounts: z.record(z.string().max(100), z.strictObject({ id: z.string().max(100), name: z.string().max(200), currency: z.string().max(10) })),
+    instruments: z.record(z.string().max(100), z.strictObject({ id: z.string().max(100), name: z.string().max(200), assetClass: z.string().max(50), currency: z.string().max(10) })),
+    transactions: z.array(z.strictObject({
+      id: z.string().max(150), dedupKey: z.string().max(500), date: ledgerDateSchema,
+      type: z.enum(['purchase', 'sale', 'transfer_in', 'transfer_out', 'dividend', 'interest', 'fee', 'split', 'opening_balance']),
+      accountId: z.string().max(100), instrumentId: z.string().max(100).optional(), linkedTransactionId: z.string().max(150).optional(),
+      amountPaise: safeIntegerSchema.nonnegative(), quantityMicros: safeIntegerSchema.nonnegative().optional(),
+      costProvenance: z.enum(['exact', 'estimated', 'unknown']), note: z.string().max(1000).optional(),
+      splitRatioNumerator: safeIntegerSchema.positive().optional(), splitRatioDenominator: safeIntegerSchema.positive().optional(),
+    })).max(10_000),
+    lots: z.array(z.strictObject({
+      id: z.string().max(150), transactionId: z.string().max(150), accountId: z.string().max(100), instrumentId: z.string().max(100), acquiredDate: ledgerDateSchema,
+      quantityMicros: safeIntegerSchema.nonnegative(), costPaise: safeIntegerSchema.nonnegative(), costProvenance: z.enum(['exact', 'estimated', 'unknown']),
+    })).max(10_000),
+    liabilities: z.array(z.strictObject({ id: z.string().max(100), name: z.string().max(200), balancePaise: safeIntegerSchema.nonnegative(), currency: z.string().max(10) })).max(50),
+  })),
   netWorthHistory: exactOptional(z.array(z.strictObject({ date: z.string(), value: finiteNumberSchema }))),
   completedActions: exactOptional(z.record(z.string(), z.strictObject({ completedAt: timestampSchema }))),
   achievedMilestones: exactOptional(z.array(z.string())),
   insurance: exactOptional(z.strictObject({
     termLife: z.strictObject({ currentCover: finiteNumberSchema, annualPremium: finiteNumberSchema, expiryDate: z.string(), provider: z.string() }),
-    health: z.strictObject({ currentCover: finiteNumberSchema, annualPremium: finiteNumberSchema, familySize: finiteNumberSchema, provider: z.string() }),
+    health: z.strictObject({ currentCover: finiteNumberSchema, annualPremium: finiteNumberSchema, familySize: finiteNumberSchema, provider: z.string(), expiryDate: z.string().optional() }),
     vehicle: z.strictObject({ covered: z.boolean(), annualPremium: finiteNumberSchema }),
+    policies: z.array(z.strictObject({
+      id: z.string().max(150), kind: z.enum(['term', 'health', 'vehicle']), ownerType: z.enum(['employer', 'personal']),
+      provider: z.string().max(200), coverAmount: finiteNumberSchema.nonnegative(), annualPremium: finiteNumberSchema.nonnegative(),
+      expiryDate: z.string(), deductible: finiteNumberSchema.nonnegative(), topUpCover: finiteNumberSchema.nonnegative(),
+      dependents: finiteNumberSchema.nonnegative(), waitingPeriodMonths: finiteNumberSchema.nonnegative(), exclusions: z.string().max(2000),
+    })).max(50).optional(),
   })),
   esopDetails: exactOptional(z.strictObject({
     shares: finiteNumberSchema,
@@ -397,9 +500,29 @@ const persistedPortfolioShape = {
     currentPrice: finiteNumberSchema.optional(), slabRate: finiteNumberSchema.optional(),
     vestingSchedule: z.array(z.strictObject({ date: z.string(), shares: finiteNumberSchema })),
     holdingPeriodYears: finiteNumberSchema.min(0).max(50).optional(),
+    grants: z.array(z.strictObject({
+      id: z.string().min(1).max(100), kind: z.enum(['esop', 'rsu', 'espp', 'acquired']),
+      symbol: z.string().max(30), currency: z.string().max(10),
+      grantedQuantity: equityNumberSchema, vestedQuantity: equityNumberSchema,
+      exercisedQuantity: equityNumberSchema, soldQuantity: equityNumberSchema,
+      strikePrice: equityNumberSchema, fairMarketValue: equityNumberSchema,
+      valuationAsOf: z.string().optional(), fxToInr: equityNumberSchema.positive().optional(),
+      fxAsOf: z.string().optional(), taxRate: finiteNumberSchema.min(0).max(1).optional(),
+      grantDate: z.string().optional(), vestingDate: z.string().optional(),
+    })).max(1).refine((grants) => new Set(grants.map((grant) => grant.id)).size === grants.length, {
+      message: 'Employee-equity grant IDs must be unique.',
+    }).optional(),
   })),
   liquidationRules: exactOptional(z.array(liquidationRuleSchema).max(50)),
   assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean() })),
+  casImports: exactOptional(z.array(z.strictObject({
+    id: z.string().min(1).max(100), source: z.enum(['MFCENTRAL', 'MANUAL']), kind: z.enum(['SUMMARY', 'DETAILED', 'UNKNOWN']),
+    asOnDate: z.string().max(10), importedAt: timestampSchema, parserVersion: z.string().min(1).max(40),
+    fileSha256: exactOptional(z.string().max(64)), fileSize: finiteNumberSchema.min(0),
+    holdingCount: z.number().int().min(0), transactionCount: z.number().int().min(0),
+    added: z.number().int().min(0), updated: z.number().int().min(0), untouched: z.number().int().min(0),
+    status: z.literal('COMPLETED'),
+  })).max(MAX_CAS_IMPORTS)),
 };
 
 /** Exact allowlisted persisted shape; omitted sections remain valid for legacy data. */
@@ -534,6 +657,7 @@ export function initializeState(): FireOSState {
       harvestTarget: 0,
     },
     expenses: [],
+    transactionLedger: createTransactionLedger(),
 
     // Plan Tab (v3.1)
     netWorthHistory: [],
@@ -543,8 +667,9 @@ export function initializeState(): FireOSState {
     // Insurance Coverage (v3.1)
     insurance: {
       termLife: { currentCover: 0, annualPremium: 0, expiryDate: '', provider: '' },
-      health: { currentCover: 0, annualPremium: 0, familySize: 1, provider: '' },
+      health: { currentCover: 0, annualPremium: 0, familySize: 1, provider: '', expiryDate: '' },
       vehicle: { covered: false, annualPremium: 0 },
+      policies: [],
     },
 
     // Sync metadata
@@ -562,6 +687,7 @@ export function initializeState(): FireOSState {
       vestingFmv: 0,
       slabRate: 30,
       vestingSchedule: [],
+      grants: [],
     },
 
     // General ESOP liquidation rules (default milestone vocabulary)
@@ -573,6 +699,7 @@ export function initializeState(): FireOSState {
 
     // Assistant preferences (opt-in; off by default)
     assistant: { sendExactFigures: false },
+    casImports: [],
   };
   return defineMarketHistory(state, {});
 }
@@ -598,6 +725,7 @@ export function normalizePersistedState(value: unknown): FireOSState | null {
       termLife: { ...defaults.insurance.termLife, ...data.insurance?.termLife },
       health: { ...defaults.insurance.health, ...data.insurance?.health },
       vehicle: { ...defaults.insurance.vehicle, ...data.insurance?.vehicle },
+      policies: data.insurance?.policies ?? defaults.insurance.policies,
     },
     esopDetails: {
       ...defaults.esopDetails,
@@ -674,6 +802,7 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
     ...(incoming.swpSchedule && { swpSchedule: { ...existing.swpSchedule, ...incoming.swpSchedule } }),
     ...(incoming.taxCalendar && { taxCalendar: { ...existing.taxCalendar, ...incoming.taxCalendar } }),
     ...(incoming.expenses && { expenses: incoming.expenses }),
+    ...(incoming.transactionLedger && { transactionLedger: incoming.transactionLedger }),
     // Plan Tab fields
     ...(incoming.netWorthHistory && { 
       netWorthHistory: [
@@ -703,6 +832,7 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
         ...existing.insurance?.vehicle,
         ...incoming.insurance?.vehicle,
       },
+      policies: incoming.insurance?.policies ?? existing.insurance?.policies ?? initializeState().insurance.policies,
     },
     // ESOP Details
     esopDetails: {
@@ -719,6 +849,11 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
       ),
     }),
     ...(incoming.assistant && { assistant: { ...existing.assistant, ...incoming.assistant } }),
+    // CAS import history: union by id (incoming wins), newest first, bounded.
+    ...(incoming.casImports && {
+      casImports: Array.from(new Map([...existing.casImports, ...incoming.casImports].map((r) => [r.id, r])).values())
+        .sort((a, b) => b.importedAt.localeCompare(a.importedAt)).slice(0, MAX_CAS_IMPORTS),
+    }),
     // Metadata is only set explicitly, never from incoming
     _lastSavedAt: incoming._lastSavedAt ?? existing._lastSavedAt,
   };
