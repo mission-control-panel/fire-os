@@ -11,7 +11,7 @@ vi.mock('../src/firebase-auth', () => ({
 const PRIMARY_ORIGIN = 'https://fire-os-dd6d6.firebaseapp.com';
 
 const env = {
-  AI: { run: vi.fn().mockResolvedValue({ response: 'ok' }) },
+  OPENROUTER_API_KEY: 'test-key',
   FIREBASE_PROJECT_ID: 'fire-os-test',
   ASSISTANT_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
   ALLOWED_ORIGIN: `${PRIMARY_ORIGIN},https://fire-os-dd6d6.web.app,http://localhost:5173`,
@@ -162,13 +162,17 @@ describe('Assistant Worker', () => {
   });
 
   it('answers a valid token and keys the quota by the verified uid', async () => {
-    const aiRun = vi.fn().mockResolvedValue({ response: 'ok' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
     const limiter = { limit: vi.fn().mockResolvedValue({ success: true }) };
 
     const response = await worker.fetch(queryRequest({}, { 'CF-Connecting-IP': '203.0.113.7' }), {
       ...env,
       ASSISTANT_RATE_LIMITER: limiter,
-      AI: { run: aiRun },
     });
 
     expect(response.status).toBe(200);
@@ -270,10 +274,22 @@ describe('Assistant Worker', () => {
   });
 
   it('forwards validated context and only returns allowed proposal fields', async () => {
-    const aiRun = vi.fn().mockResolvedValue({
-      output_text:
-        '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
-    });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
     const response = await worker.fetch(
       queryRequest({
@@ -287,23 +303,21 @@ describe('Assistant Worker', () => {
           exact: { netWorth: 100 },
         },
       }),
-      { ...env, AI: { run: aiRun } },
+      env,
     );
-    const [model, payload] = aiRun.mock.calls[0] as [
-      string,
-      { messages: Array<{ content: string }>; max_tokens: number },
-    ];
+    const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(model).toBe('@cf/meta/llama-3.2-3b-instruct');
+    expect(payload.models).toEqual(['meta/muse-ember-1.1:free', 'openrouter/free']);
     expect(payload.messages[0].content).toContain('Current user context');
     expect(payload.messages[0].content).toContain('partial');
     expect(payload.messages[0].content).toContain('do not recommend trades');
     expect(payload.max_tokens).toBe(180);
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
   it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
@@ -327,11 +341,18 @@ describe('Assistant Worker', () => {
         return callback(span);
       },
     };
-    const aiRun = vi
-      .fn()
-      .mockResolvedValue({ output_text: 'ok', usage: { input_tokens: 10, output_tokens: 5 } });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'ok' } }],
+          usage: { prompt_tokens: 10, completion_tokens: 5 },
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
-    const response = await worker.fetch(queryRequest(), { ...env, AI: { run: aiRun } }, {
+    const response = await worker.fetch(queryRequest(), env, {
       tracing,
     } as never);
 
@@ -344,7 +365,7 @@ describe('Assistant Worker', () => {
     }
     expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
     expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
-    expect(spans[1].attrs['gen_ai.request.model']).toBe('@cf/meta/llama-3.2-3b-instruct');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('meta/muse-ember-1.1:free');
     expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
     expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
     const allKeys = spans.flatMap((s) => Object.keys(s.attrs));
@@ -354,9 +375,15 @@ describe('Assistant Worker', () => {
   });
 
   it('degrades to a deterministic fallback reply when the provider fails', async () => {
-    const aiRun = vi.fn().mockRejectedValue(new Error('provider unavailable'));
+    const fetchMock = vi.fn().mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), {
+          status: 429,
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
-    const response = await worker.fetch(queryRequest(), { ...env, AI: { run: aiRun } });
+    const response = await worker.fetch(queryRequest(), env);
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -364,20 +391,19 @@ describe('Assistant Worker', () => {
     expect(body.reply).toContain('temporarily unavailable');
     expect(JSON.stringify(body)).not.toContain('provider unavailable');
 
-    const diagResponse = await worker.fetch(queryRequest({}, { 'x-fireos-diagnostic': '1' }), {
-      ...env,
-      AI: { run: aiRun },
-    });
-    expect(await diagResponse.json()).toMatchObject({
-      fallback: true,
-      detail: 'provider unavailable',
-    });
+    const diagResponse = await worker.fetch(queryRequest({}, { 'x-fireos-diagnostic': '1' }), env);
+    const diagBody = await diagResponse.json();
+    expect(diagBody.fallback).toBe(true);
+    expect(diagBody.detail).toContain('provider unavailable');
   });
 
   it('degrades to a deterministic fallback reply when the provider times out', async () => {
-    const aiRun = vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new DOMException('timed out', 'TimeoutError')),
+    );
 
-    const response = await worker.fetch(queryRequest(), { ...env, AI: { run: aiRun } });
+    const response = await worker.fetch(queryRequest(), env);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ fallback: true });

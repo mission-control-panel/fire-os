@@ -4,8 +4,8 @@
 
 FIRE OS has no general application API server. Static UI is hosted by Firebase
 Hosting, user portfolio storage/auth use Firebase Auth + Cloud Firestore, and
-the Assistant runs in the same Cloudflare Worker via the Workers AI binding
-(no external API key). Public
+the Assistant runs in the same Cloudflare Worker calling OpenRouter free
+models (server-side API-key secret). Public
 market APIs are called from the browser through their clients.
 
 ## Identity and storage lifecycle
@@ -166,8 +166,8 @@ prices, mutate the portfolio or imply a recommendation or trade.
 
 ## Assistant endpoint
 
-Production Worker is configured in `worker/wrangler.toml`; AI binding is `AI`
-(Workers AI, no API-key secret), rate limiter binding is `ASSISTANT_RATE_LIMITER`,
+Production Worker is configured in `worker/wrangler.toml`; secret binding is
+`OPENROUTER_API_KEY`, rate limiter binding is `ASSISTANT_RATE_LIMITER`,
 and `[observability.traces]` (enabled, `head_sampling_rate = 1`) plus
 `[observability.agents]` (enabled) turn on metadata-only agent tracing. The
 endpoint accepts OPTIONS and `POST /api/assistant/query`. Authentication comes
@@ -184,7 +184,8 @@ and matching latest question, blocks destructive/PII prompts, then applies the
 rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
-to Workers AI (`@cf/meta/llama-3.2-3b-instruct`), max 180 output tokens. A
+to OpenRouter (`meta/muse-ember-1.1:free`, then `openrouter/free` router),
+max 180 output tokens, 25s timeout. A
 model error returns HTTP 200 with a deterministic `{ reply, fallback:
 true }` so the client degrades gracefully instead of surfacing an opaque
 provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it
@@ -194,8 +195,8 @@ the browser can send the token cross-origin. See [AI](ai.md) for exact
 validation, response shape, prompt and proposal handling.
 
 There is no local Assistant proxy: the Worker is the only implementation. For
-local Worker work run `npx wrangler dev --config worker/wrangler.toml` (the AI
-binding needs no key; local dev may mock it), and point `VITE_ASSISTANT_API_URL` at the
+local Worker work run `npx wrangler dev --config worker/wrangler.toml` with
+`OPENROUTER_API_KEY` in `.dev.vars`, and point `VITE_ASSISTANT_API_URL` at the
 local Wrangler URL (otherwise the browser calls the deployed Worker).
 
 ## Market endpoints
@@ -221,8 +222,9 @@ client rather than breaking the charts.
 
 ## Configuration and deployment
 
-Root `.env.example` describes browser config. No server API key exists (Workers
-AI binding). Build injects `VITE_*` variables; they are public by design.
+Root `.env.example` describes browser config. `OPENROUTER_API_KEY` is a server
+secret only (Cloudflare dashboard / wrangler secret). Build injects `VITE_*`
+variables; they are public by design.
 Hosting CSP, COOP, X-Frame-Options and related headers are configured in
 `firebase.json`; CSP connect-src allows Firebase, the Assistant/market Worker
 and MFAPI. Hosting SPA rewrites all paths to `/index.html`, with

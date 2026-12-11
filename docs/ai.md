@@ -9,7 +9,7 @@ Deep Chat UI
  -> buildContextSummary(state, sendExact)
  -> POST { question, contextSummary, messages, sendExact }
  -> Cloudflare Worker (via VITE_ASSISTANT_API_URL, dev and production)
- -> shared shape/prompt policy -> Cloudflare Workers AI (@cf/meta/llama-3.2-3b-instruct via AI binding)
+ -> shared shape/prompt policy -> OpenRouter (meta/muse-ember-1.1:free, openrouter/free router fallback)
  <- { reply, proposedChanges? }
  -> display reply; validate proposal -> diff -> user confirmation
  -> optional re-authentication -> snapshot -> apply -> local/cloud persistence
@@ -107,17 +107,17 @@ enforces the
 100 KB body cap (413), parses JSON (400), validates message shape and prompt
 policy, then applies a Cloudflare rate limit of 20 requests per minute keyed per
 verified user, plus a per-IP guard as a second layer (binding failure => 503),
-before calling Workers AI via the `AI` binding. CORS allows configured
+before calling OpenRouter. CORS allows configured
 `ALLOWED_ORIGIN`, a comma-separated origin allowlist (entries are trimmed; `*`
 allows any origin), and the preflight now also admits the `Authorization` header.
 A request whose `Origin` is not in the list does not receive its own origin
 echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
-`fire-os-dd6d6.web.app`) and the local dev server. Inference uses the native
-Workers AI binding (`env.AI.run('@cf/meta/llama-3.2-3b-instruct', …)`,
-`messages` + `max_tokens: 180`) — no external
-API key exists to expire or leak. Any model
-error degrades to
+`fire-os-dd6d6.web.app`) and the local dev server. Inference uses OpenRouter
+Chat Completions (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`,
+`messages` + `max_tokens: 180`, 25s timeout) with the server-side
+`OPENROUTER_API_KEY` secret; a missing key returns 500 before any model call.
+Any model error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
 unavailable" reply; provider error detail never reaches the client. Other
 failures: malformed input 400/413; bad route 404.
@@ -126,10 +126,10 @@ Request shape/prompt policy live in `shared/assistant-policy.js`, covered by
 `worker/test/`. Treat model error detail and user questions as potentially
 sensitive operational data.
 
-The Worker response includes `fallback: true` when Workers AI cannot answer;
+The Worker response includes `fallback: true` when the provider cannot answer;
 the UI keeps the deterministic safety message and performs no
-proposal workflow. The model is fixed in code (`WORKERS_AI_MODEL`); no
-provider routing or external key is involved.
+proposal workflow. Models are fixed in code (`OPENROUTER_MODELS`); no paid
+model route is selected implicitly.
 
 ## Model output and proposal extraction
 
@@ -139,9 +139,9 @@ avoid PII/raw data, and only propose minimal top-level JSON when needed. It
 clarifies `exact.holdings.sip` means current SIP market value, while
 `exact.monthlySipContribution` is the monthly contribution.
 
-The model is fixed to `@cf/meta/llama-3.2-3b-instruct` via the Workers AI
-binding. Reply extraction reads the binding's `response` string (or a
-compatible first-choice content). Proposal extraction accepts
+Models are fixed to `meta/muse-ember-1.1:free` first, then the
+`openrouter/free` router fallback. Reply extraction reads the first choice's
+message content. Proposal extraction accepts
 only a complete JSON object or complete fenced JSON response, then
 `PERSISTED_ALLOWLIST` projects allowed assistant-writable top-level portfolio
 and action fields and removes runtime/underscore keys, including valuation
@@ -187,8 +187,8 @@ Firebase session) gets the same sign-in prompt and no request is sent. Provider
 failures now surface as the deterministic `fallback` reply, so remaining proxy
 errors indicate policy rejections, rate limiting,
 or origin/CSP mismatch. Browser bundle must contain the intended
-`VITE_ASSISTANT_API_URL`. No API key exists anywhere in this path (Workers AI
-binding); model errors are logged server-side via `console.warn`.
+`VITE_ASSISTANT_API_URL`. The `OPENROUTER_API_KEY` secret stays server-side;
+model errors are logged server-side via `console.warn`.
 
 Relevant checks: `npm run test:worker`, unit tests under
 `src/lib/assistant/`, and `e2e/assistant.spec.ts`. If changing a request,
@@ -214,11 +214,9 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    is scanned by regex prompt policy. Provider receives context serialized as
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
-5. Worker applies IP limiter then calls Workers AI
-   (`@cf/meta/llama-3.2-3b-instruct`, `messages`, `max_tokens:180`) via the
-   `AI` binding. (The provider-style `{input, max_output_tokens,
-   safety_identifier}` shape is rejected by native models — error 5006,
-   verified live.)
+5. Worker applies IP limiter then calls OpenRouter
+   (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`, `messages`,
+   `max_tokens:180`, 25s timeout) with the server-side API key.
 6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
@@ -235,15 +233,17 @@ explain plain language, use INR, not reveal/request PII, propose only minimal
 top-level JSON, and leave all mutations for explicit client approval. Production
 Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
-Inference is fixed to `@cf/meta/llama-3.2-3b-instruct` through the Workers AI
-binding (`[ai] binding = "AI"` in `worker/wrangler.toml`) — the platform-native
-path requiring no external key. Each turn emits custom spans (`invoke_agent`
+Inference is fixed to OpenRouter free models (`meta/muse-ember-1.1:free` first,
+then the `openrouter/free` router) with the server-side `OPENROUTER_API_KEY`
+secret. Each turn emits custom spans (`invoke_agent`
 wrapping a nested `chat` span, identity attributes on both, conversation id as
 an opaque hash of the uid) with traces at 100% sampling and **metadata only**
 — no message/system-instruction payloads are recorded
-(`[observability.traces]` + `[observability.agents]` in `worker/wrangler.toml`). (History: this replaced an OpenRouter
-integration whose stored API key began failing instantly in Dec 2026, and
-whose hand-maintained free-model list contained a nonexistent model ID.)
+(`[observability.traces]` + `[observability.agents]` in `worker/wrangler.toml`).
+(History: a Dec 2026 Workers AI stint was abandoned — llama-3.1-8b-instruct-fp8
+deprecated (5028), muse-ember via AI Gateway needed prepaid credits (2021),
+native llama-3.2-3b exhausted the 10k/day free neurons (4006); owner directed
+the OpenRouter free route.)
 
 ## Consent/storage implications
 
@@ -299,7 +299,7 @@ an intervening edit causes a safe no-op.
 | Browser request abort after configured timeout | “Request timed out” | no mutation |
 | Proxy validation / policy error | API error text and toast | no mutation |
 | Rate limiter unavailable/limit exceeded | 503/429 response | no mutation |
-| Workers AI error/empty response | deterministic `fallback` reply (200) | no mutation |
+| OpenRouter error/empty response | deterministic `fallback` reply (200) | no mutation |
 | No proposal extraction | reply only | no write workflow |
 | Invalid proposal | validation error/audit row | no mutation |
 | No write consent | review notice | proposal not applied |
