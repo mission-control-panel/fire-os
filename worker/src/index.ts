@@ -31,7 +31,9 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-const WORKERS_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+// Exact current catalog ID (checked 2026-12-11): the plain
+// '@cf/meta/llama-3.1-8b-instruct' was removed; -fp8 is its successor.
+const WORKERS_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
 
 const MAX_REQUEST_BYTES = 100_000;
 
