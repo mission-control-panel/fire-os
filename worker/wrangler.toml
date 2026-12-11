@@ -9,7 +9,6 @@ compatibility_date = "2026-03-01"
 ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173"
 # Public Firebase project id; the Worker verifies ID-token issuer/audience against it.
 FIREBASE_PROJECT_ID = "fire-os-dd6d6"
-OPENROUTER_HTTP_REFERER = "https://fire-os-dd6d6.web.app"
 # OPENROUTER_API_KEY is set as a Worker secret in the Cloudflare dashboard
 # (Workers & Pages → fire-os-assistant → Settings → Variables & Secrets).
 # It is deliberately not in [secrets] required, so deploys never fail on it;

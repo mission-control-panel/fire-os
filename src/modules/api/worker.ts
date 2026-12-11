@@ -1,6 +1,6 @@
 /**
  * Base URL of the FIRE OS Cloudflare Worker, which owns the Yahoo, MFAPI and
- * Workers AI access. `VITE_ASSISTANT_API_URL` is the Worker base URL (the same
+ * OpenRouter access. `VITE_ASSISTANT_API_URL` is the Worker base URL (the same
  * Worker serves the Assistant and `/api/market/*`); same-origin is the default.
  * No secret or CORS-proxy key ships to the browser.
  */
