@@ -19,22 +19,26 @@ export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-(--color-primary) text-(--color-on-primary) hover:opacity-90',
+  primary:
+    'bg-(--color-primary) text-(--color-on-primary) shadow-sm hover:brightness-110 active:brightness-95',
   secondary:
-    'bg-transparent text-(--color-primary) border-2 border-(--color-primary) hover:bg-(--color-primary) hover:text-(--color-on-primary)',
+    'bg-transparent text-(--color-primary) border border-(--color-primary) hover:bg-(--color-primary) hover:text-(--color-on-primary)',
   ghost: 'bg-transparent text-(--color-foreground) hover:bg-(--color-muted)',
-  danger: 'bg-(--color-destructive) text-(--color-on-destructive) hover:opacity-90',
+  danger:
+    'bg-(--color-destructive) text-(--color-on-destructive) shadow-sm hover:brightness-110 active:brightness-95',
 };
 
 const SIZES: Record<ButtonSize, string> = {
-  // The design system is density 9/10, so padding stays tight.
-  sm: 'px-3 py-1.5 text-sm',
-  md: 'px-4 py-2 text-sm',
+  // The design system is density 9/10, so padding stays tight; sm still clears
+  // a comfortable touch target via min-height.
+  sm: 'min-h-9 px-3 py-1.5 text-sm',
+  md: 'min-h-10 px-4 py-2 text-sm',
 };
 
 const BASE =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md font-semibold ' +
-  'transition-[opacity,background-color,color] duration-200 motion-reduce:transition-none ' +
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg font-semibold tracking-tight ' +
+  'transition-[opacity,background-color,color,filter,transform] duration-200 motion-reduce:transition-none ' +
+  'active:translate-y-px motion-reduce:active:translate-y-0 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring) ' +
   'disabled:pointer-events-none disabled:opacity-50';
 

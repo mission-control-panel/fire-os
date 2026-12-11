@@ -53,7 +53,7 @@ export function ThemeToggle() {
       aria-checked={isDark}
       aria-label="Toggle dark mode"
       onClick={() => apply(isDark ? 'light' : 'dark')}
-      className="rounded-md border border-(--color-border) px-3 py-1.5 text-sm
+      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-(--color-border) bg-(--color-surface) px-3 py-1.5 text-sm font-medium shadow-sm transition-colors duration-200 motion-reduce:transition-none hover:bg-(--color-surface-raised)
                  focus-visible:outline-2 focus-visible:outline-offset-2
                  focus-visible:outline-(--color-secondary)"
     >

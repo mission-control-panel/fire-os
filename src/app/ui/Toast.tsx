@@ -87,8 +87,8 @@ function ToastCard({
       // duration); Radix must not auto-dismiss on its own timer.
       duration={Infinity}
       className={cn(
-        'pointer-events-auto flex w-full items-start gap-3 rounded-lg border border-(--color-border)',
-        'bg-(--color-surface) p-3 shadow-lg',
+        'pointer-events-auto flex w-full items-start gap-3 rounded-xl border border-(--color-border)',
+        'bg-(--color-surface) p-3.5 shadow-[var(--shadow-popover)]',
         'data-[state=open]:animate-[toastSlideIn_300ms_ease]',
         'data-[state=closed]:animate-[toastSlideOut_300ms_ease]',
         'motion-reduce:animate-none',

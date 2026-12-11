@@ -1,6 +1,10 @@
 import { expect, test } from '@playwright/test';
 
 test('starts in guest mode and exposes every dashboard section', async ({ page }) => {
+  // Eleven full navigations against a cold Vite dev server shared by four
+  // parallel workers: ~20s solo, over the 30s default under load. The
+  // assertions are unchanged; only the budget reflects the navigation count.
+  test.setTimeout(90_000);
   await page.goto('/');
   await expect(page).toHaveTitle(/FIRE OS/);
   await expect(page.locator('#auth-screen-root')).toBeHidden();

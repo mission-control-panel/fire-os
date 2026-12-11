@@ -175,7 +175,7 @@ export function renderEsop(container?: HTMLElement, context: FeatureContext = ac
       <!-- Flash Alert Banner (Visible only if triggers fire) -->
       ${anyTriggerFired ? `
         <div class="flash-alert animate-pulse">
-          <div class="alert-icon">⚠️</div>
+          <div class="alert-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v4" stroke-linecap="round"/><path d="M12 17h.01" stroke-linecap="round"/></svg></div>
           <div class="alert-content">
             <h3>Active Liquidation Trigger Event(s) Detected</h3>
             <ul class="active-triggers-list">
@@ -561,7 +561,7 @@ function updateCalculationUI() {
         (allocation) => `
         <div class="deploy-item highlight">
           <div class="deploy-info">
-            <span class="deploy-name">🏠 ${allocation.label} Allocation</span>
+            <span class="deploy-name">${allocation.label} Allocation</span>
             <span class="deploy-desc">Prioritized towards the ${allocation.label} goal.</span>
           </div>
           <span class="deploy-value">${formatRupeesAndLakhs(allocation.amount)}</span>

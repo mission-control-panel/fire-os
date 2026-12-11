@@ -155,18 +155,19 @@ function renderDomToast(item: ToastItem): void {
   toast.setAttribute('role', 'status');
   toast.setAttribute('aria-live', 'polite');
 
-  const { bgColor, borderColor, icon } = getToastColors(item.type);
+  const { accentVar, icon } = getToastColors(item.type);
 
   toast.style.cssText = `
-    background: ${bgColor};
-    border: 1px solid ${borderColor};
-    border-radius: 8px;
-    padding: 1rem 1.25rem;
-    color: #ffffff;
-    font-size: 0.95rem;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    background: var(--card-bg);
+    border: 1px solid var(--border-primary);
+    border-left: 3px solid ${accentVar};
+    border-radius: 12px;
+    padding: 0.875rem 1rem;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+    box-shadow: var(--shadow-popover, 0 12px 32px -8px rgb(15 23 42 / 0.18));
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 0.75rem;
     animation: toastSlideIn 300ms ease;
     pointer-events: auto;
@@ -174,12 +175,15 @@ function renderDomToast(item: ToastItem): void {
     min-height: 2.5rem;
   `;
 
-  // Icon
+  // Icon (inline SVG, same glyphs as the React Toaster)
   const iconEl = document.createElement('span');
-  iconEl.textContent = icon;
+  iconEl.innerHTML = icon;
+  iconEl.setAttribute('aria-hidden', 'true');
   iconEl.style.cssText = `
-    font-size: 1.25rem;
+    color: ${accentVar};
     flex-shrink: 0;
+    margin-top: 1px;
+    display: inline-flex;
   `;
 
   // Message
@@ -191,24 +195,27 @@ function renderDomToast(item: ToastItem): void {
 
   // Close button
   const closeBtn = document.createElement('button');
-  closeBtn.innerHTML = '✕';
+  closeBtn.setAttribute('aria-label', 'Dismiss notification');
+  closeBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg>';
   closeBtn.style.cssText = `
     background: none;
     border: none;
-    color: rgba(255, 255, 255, 0.7);
+    color: var(--text-secondary);
     cursor: pointer;
     padding: 0.25rem;
     font-size: 1rem;
     flex-shrink: 0;
+    display: inline-flex;
     transition: color 200ms ease;
   `;
 
   closeBtn.addEventListener('mouseenter', () => {
-    closeBtn.style.color = '#ffffff';
+    closeBtn.style.color = 'var(--text-primary)';
   });
 
   closeBtn.addEventListener('mouseleave', () => {
-    closeBtn.style.color = 'rgba(255, 255, 255, 0.7)';
+    closeBtn.style.color = 'var(--text-secondary)';
   });
 
   closeBtn.addEventListener('click', () => {
@@ -224,33 +231,35 @@ function renderDomToast(item: ToastItem): void {
 }
 
 /**
- * Get toast styling based on type
+ * Get toast styling based on type. Accent is a theme token; the icon is an
+ * inline SVG mirroring the React Toaster glyphs in `src/app/ui/Toast.tsx`.
  */
 function getToastColors(type: ToastType): {
-  bgColor: string;
-  borderColor: string;
+  accentVar: string;
   icon: string;
 } {
-  const colors: Record<ToastType, { bgColor: string; borderColor: string; icon: string }> = {
+  const svg = (paths: string) =>
+    `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">${paths}</svg>`;
+  const colors: Record<ToastType, { accentVar: string; icon: string }> = {
     success: {
-      bgColor: '#1e4620',
-      borderColor: '#28a745',
-      icon: '✓',
+      accentVar: 'var(--color-accent)',
+      icon: svg('<path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/>'),
     },
     error: {
-      bgColor: '#4a1a1a',
-      borderColor: '#dc3545',
-      icon: '✕',
+      accentVar: 'var(--color-destructive)',
+      icon: svg('<path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/>'),
     },
     warning: {
-      bgColor: '#4a3d1a',
-      borderColor: '#ffc107',
-      icon: '⚠',
+      accentVar: 'var(--color-warning)',
+      icon: svg(
+        '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 9v4" stroke-linecap="round"/><path d="M12 17h.01" stroke-linecap="round"/>',
+      ),
     },
     info: {
-      bgColor: '#1a3a52',
-      borderColor: '#007bff',
-      icon: 'ⓘ',
+      accentVar: 'var(--color-primary)',
+      icon: svg(
+        '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4" stroke-linecap="round"/><path d="M12 8h.01" stroke-linecap="round"/>',
+      ),
     },
   };
 

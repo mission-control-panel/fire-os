@@ -32,11 +32,14 @@ export function Input({ label, error, hint, className, id, ...rest }: InputProps
         aria-invalid={error ? true : undefined}
         aria-describedby={hasMessage ? messageId : undefined}
         className={cn(
-          'w-full rounded-md border bg-(--color-surface) px-3 py-2 text-sm text-(--color-foreground)',
-          'transition-colors duration-200 motion-reduce:transition-none',
+          'min-h-10 w-full rounded-lg border bg-(--color-surface) px-3 py-2 text-sm text-(--color-foreground) shadow-sm',
+          'transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none',
+          'hover:border-(--color-muted-foreground)',
           'placeholder:text-(--color-muted-foreground)',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
-          error ? 'border-(--color-destructive)' : 'border-(--color-border)',
+          error
+            ? 'border-(--color-destructive)'
+            : 'border-(--color-border) focus-visible:border-(--color-primary)',
           className,
         )}
         {...rest}

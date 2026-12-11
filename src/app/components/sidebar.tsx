@@ -1,10 +1,35 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import {
+  CalculatorIcon,
+  ChartLineIcon,
+  FlagIcon,
+  HouseIcon,
+  ShieldIcon,
+  SparkleIcon,
+  TargetIcon,
+  WalletIcon,
+  BriefcaseIcon,
+} from '@phosphor-icons/react';
+import type { ComponentType } from 'react';
 import { ROUTE_META } from '../routes/route-meta';
 
 /** Visible label for a route: the part of the title before the em dash. */
 function labelFor(title: string): string {
   return title.split('—')[0].trim();
 }
+
+/** Decorative route glyphs. Accessible names stay the text labels alone. */
+const ROUTE_ICONS: Record<string, ComponentType<{ size?: number; 'aria-hidden'?: boolean }>> = {
+  profile: HouseIcon,
+  dashboard: ChartLineIcon,
+  portfolio: WalletIcon,
+  calculators: CalculatorIcon,
+  insurance: ShieldIcon,
+  plan: FlagIcon,
+  goals: TargetIcon,
+  esop: BriefcaseIcon,
+  assistant: SparkleIcon,
+};
 
 /**
  * Primary navigation.
@@ -20,15 +45,28 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
 
   const linkClass = (active: boolean) =>
     [
-      'block rounded-md px-3 py-2 text-sm font-medium no-underline transition-colors',
+      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors duration-200 motion-reduce:transition-none',
       'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-secondary)',
       active
-        ? 'bg-(--color-surface-raised) text-(--color-primary)'
+        ? 'bg-(--color-surface-raised) font-semibold text-(--color-primary) shadow-sm'
         : 'text-(--color-muted-foreground) hover:bg-(--color-surface-raised) hover:text-(--color-foreground)',
     ].join(' ');
 
+  const renderLabel = (meta: (typeof ROUTE_META)[number]) => {
+    const Icon = ROUTE_ICONS[meta.id];
+    return (
+      <>
+        {Icon ? <Icon aria-hidden size={18} /> : null}
+        <span>{labelFor(meta.title)}</span>
+      </>
+    );
+  };
+
   return (
     <nav id={navId} aria-label="Primary" className="flex flex-col gap-1 p-3">
+      <p className="px-3 pt-1 pb-2 text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">
+        Workspace
+      </p>
       {ROUTE_META.map((meta) => (
         meta.path === '/' ? (
           <Link
@@ -38,7 +76,7 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
             onClick={onNavigate}
             className={linkClass(profileActive)}
           >
-            {labelFor(meta.title)}
+            {renderLabel(meta)}
           </Link>
         ) : (
           <NavLink
@@ -48,7 +86,7 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
             onClick={onNavigate}
             className={({ isActive }) => linkClass(isActive)}
           >
-            {labelFor(meta.title)}
+            {renderLabel(meta)}
           </NavLink>
         )
       ))}

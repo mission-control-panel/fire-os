@@ -26,12 +26,14 @@ function KpiCard({
   className?: string;
 }) {
   return (
-    <Card className={cn('flex flex-col gap-1', className)}>
-      <p className="text-xs font-semibold tracking-wide text-(--color-muted-foreground) uppercase">
+    <Card className={cn('flex flex-col gap-1.5', className)}>
+      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">
         {label}
       </p>
-      <p className={cn('text-2xl font-bold tabular-nums', TONE_CLASS[tone])}>{value}</p>
-      <p className="text-xs text-(--color-muted-foreground)">{detail}</p>
+      <p className={cn('text-2xl font-bold tracking-tight tabular-nums', TONE_CLASS[tone])}>
+        {value}
+      </p>
+      <p className="text-xs leading-relaxed text-(--color-muted-foreground)">{detail}</p>
     </Card>
   );
 }
@@ -123,11 +125,11 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
       ? 'Refresh stale or missing valuations'
       : 'Set positive monthly expenses to project';
   return (
-    <Card className="flex flex-col gap-1">
-      <p className="text-xs font-semibold tracking-wide text-(--color-muted-foreground) uppercase">Retirement outlook</p>
-      <p className="text-lg font-bold text-(--color-foreground)">{label}</p>
-      <p className="text-xs text-(--color-muted-foreground)">{detail}</p>
-      <p className="text-xs text-(--color-muted-foreground)">Estimate only • 10% return, 6% inflation, 4% withdrawal</p>
+    <Card className="flex h-full flex-col gap-1.5">
+      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Retirement outlook</p>
+      <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{label}</p>
+      <p className="text-sm text-(--color-muted-foreground)">{detail}</p>
+      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • 10% return, 6% inflation, 4% withdrawal</p>
     </Card>
   );
 }
@@ -145,11 +147,11 @@ export function SafetyReadinessCard({ state }: { state: FireOSState }) {
     ? report.allocation.recommendations.length > 0 ? `${report.allocation.recommendations.length} drift action(s)` : 'Within target bands'
     : 'Allocation data incomplete';
   return (
-    <Card className="flex flex-col gap-1">
-      <p className="text-xs font-semibold tracking-wide text-(--color-muted-foreground) uppercase">Safety runway</p>
-      <p className="text-lg font-bold text-(--color-foreground)">{runway}</p>
-      <p className="text-xs text-(--color-muted-foreground)">{crash} • {drift}</p>
-      <p className="text-xs text-(--color-muted-foreground)">Preserves a 12-month reserve; recommendations only.</p>
+    <Card className="flex h-full flex-col gap-1.5">
+      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Safety runway</p>
+      <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{runway}</p>
+      <p className="text-sm text-(--color-muted-foreground)">{crash} • {drift}</p>
+      <p className="mt-auto text-xs text-(--color-muted-foreground)">Preserves a 12-month reserve; recommendations only.</p>
     </Card>
   );
 }
@@ -266,7 +268,7 @@ export function PortfolioSummary({ state }: { state: FireOSState }) {
     <section aria-labelledby="portfolio-summary-heading" className="flex flex-col gap-4">
       <h2
         id="portfolio-summary-heading"
-        className="text-base font-semibold text-(--color-foreground)"
+        className="text-lg font-bold tracking-tight text-(--color-foreground)"
       >
         Portfolio Summary
       </h2>

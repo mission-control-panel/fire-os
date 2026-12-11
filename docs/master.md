@@ -45,7 +45,9 @@ double-register auth listeners.
 `src/app` holds the React layer. `routes.tsx` builds a React Router table from
 `routes/route-meta.ts`, which is the source of truth for paths, DOM ids and
 per-route copy. `layout.tsx` renders the sidebar shell, the theme toggle and the
-routed outlet inside a per-route `ErrorBoundary`. `hooks/use-store.ts` binds
+routed outlet inside a per-route `ErrorBoundary`. The shell chrome (sticky
+translucent header, sticky icon sidebar, 1440px content measure) and the
+shared UI kit elevation are documented in `docs/ui.md` ("Premium elevation"). `hooks/use-store.ts` binds
 nanostores to React through `useSyncExternalStore`; components read stores and
 never call the network layer directly. `hooks/use-route-meta.ts` applies the
 active route's `document.title` and description.

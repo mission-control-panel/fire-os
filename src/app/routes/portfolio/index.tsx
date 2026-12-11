@@ -103,7 +103,7 @@ export function PortfolioWorkspace() {
   const sortedTransactions = [...ledger.transactions].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   return (
     <div className="flex flex-col gap-6">
-      <div><p className="text-xs font-semibold tracking-wide text-(--color-accent) uppercase">Portfolio workspace</p><h1 className="text-2xl font-semibold text-(--color-foreground)">Transactions, holdings and reconciliation</h1><p className="mt-1 max-w-3xl text-sm text-(--color-muted-foreground)">Record or import ledger events in integer paise and micro-units. Duplicate imports are rejected before they can change the portfolio.</p></div>
+      <div><p className="text-xs font-semibold tracking-widest text-(--color-accent) uppercase">Portfolio workspace</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-(--color-foreground) sm:text-3xl">Transactions, holdings and reconciliation</h1><p className="mt-1 max-w-3xl text-sm text-(--color-muted-foreground)">Record or import ledger events in integer paise and micro-units. Duplicate imports are rejected before they can change the portfolio.</p></div>
       {message ? <p role="status" className="rounded-md border border-(--color-border) bg-(--color-muted) p-3 text-sm text-(--color-foreground)">{message}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-4"><CardTitle>Add transaction</CardTitle><div className="grid gap-3 sm:grid-cols-2">

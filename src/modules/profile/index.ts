@@ -189,15 +189,15 @@ export function renderProfile(container: HTMLElement, context: FeatureContext = 
       <div class="profile-section">
         <h3>Data Management</h3>
         <div class="data-actions" style="display: flex; gap: 1rem; align-items: center; margin-top: 0.5rem;">
-          <button id="import-pdf-btn" class="btn-primary">📄 Import CAS PDF</button>
-          <a id="mf-central-refresh-btn" class="btn-primary" href="${MF_CENTRAL_URL}" target="_blank" rel="noopener noreferrer">↗ Refresh via MF Central</a>
+          <button id="import-pdf-btn" class="btn-primary"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>Import CAS PDF</button>
+          <a id="mf-central-refresh-btn" class="btn-primary" href="${MF_CENTRAL_URL}" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M7 17 17 7M8 7h9v9" stroke-linecap="round" stroke-linejoin="round"/></svg>Refresh via MF Central</a>
           <button id="export-backup-btn" class="btn-secondary">Download Backup</button>
           <button id="import-backup-btn" class="btn-secondary" type="button">Restore Backup</button>
           <button id="export-csv-btn" class="btn-secondary" type="button">Export CSV</button>
           <button id="import-csv-btn" class="btn-secondary" type="button">Import CSV</button>
           <button id="undo-change-btn" class="btn-secondary" type="button">Undo Last Change</button>
           <button id="delete-cloud-btn" class="btn-danger" type="button">Delete Cloud Data</button>
-          <button id="save-cloud-btn" class="btn-primary">☁ Save to Firestore</button>
+          <button id="save-cloud-btn" class="btn-primary"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M17.5 19a4.5 4.5 0 0 0 .42-8.98 6 6 0 0 0-11.7 1.62A4 4 0 0 0 7 19z"/></svg>Save to Firestore</button>
           <span class="save-cloud-hint" style="display: none; color: var(--text-secondary); font-size: 0.875rem;">Log in to sync to Firestore</span>
         </div>
         <p id="backup-reminder" class="form-hint"></p>
@@ -421,8 +421,8 @@ function renderOtherHoldingsFields(): string {
                   <input type="number" class="other-holding-return profile-editable-field ${editingOtherHoldingIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" min="0" max="100" step="0.1" placeholder="0" value="${holding?.annualReturn ?? ''}" ${editingOtherHoldingIndices.has(index) ? '' : 'readonly'} style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
                 </td>
                 <td style="padding: 8px 16px;">
-                  <button type="button" class="btn-secondary edit-other-holding-btn" data-index="${index}" aria-label="${editingOtherHoldingIndices.has(index) ? 'Save' : 'Modify'} ${escapeHtml(holding?.name || 'holding')}" title="${editingOtherHoldingIndices.has(index) ? 'Save changes' : 'Modify holding'}">${editingOtherHoldingIndices.has(index) ? '✓' : '✎'}</button>
-                  <button type="button" class="btn-secondary delete-other-holding-btn" data-index="${index}" aria-label="Delete ${escapeHtml(holding?.name || 'holding')}" title="Delete holding">🗑</button>
+                  <button type="button" class="btn-secondary edit-other-holding-btn" data-index="${index}" aria-label="${editingOtherHoldingIndices.has(index) ? 'Save' : 'Modify'} ${escapeHtml(holding?.name || 'holding')}" title="${editingOtherHoldingIndices.has(index) ? 'Save changes' : 'Modify holding'}">${editingOtherHoldingIndices.has(index) ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" stroke-linejoin="round"/></svg>'}</button>
+                  <button type="button" class="btn-secondary delete-other-holding-btn" data-index="${index}" aria-label="Delete ${escapeHtml(holding?.name || 'holding')}" title="Delete holding"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" stroke-linecap="round"/></svg></button>
                 </td>
               </tr>
             `;
@@ -454,8 +454,8 @@ function renderLiabilityFields(): string {
         <input id="liability-amount-${index}" class="liability-amount profile-editable-field ${editing ? 'is-editing' : 'is-readonly'}" data-index="${index}" type="number" min="0" step="0.01" placeholder="Amount (INR)" value="${liability?.amount || ''}" ${editing ? '' : 'readonly'}>
       </div>
       <div class="liability-actions">
-        <button type="button" class="btn-secondary edit-liability-btn" data-index="${index}" aria-label="${editing ? 'Save' : 'Modify'} ${label}" title="${editing ? 'Save changes' : 'Modify liability'}">${editing ? '✓' : '✎'}</button>
-        <button type="button" class="btn-secondary delete-liability-btn" data-index="${index}" aria-label="Delete ${label}" title="Delete liability">🗑</button>
+        <button type="button" class="btn-secondary edit-liability-btn" data-index="${index}" aria-label="${editing ? 'Save' : 'Modify'} ${label}" title="${editing ? 'Save changes' : 'Modify liability'}">${editing ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" stroke-linejoin="round"/></svg>'}</button>
+        <button type="button" class="btn-secondary delete-liability-btn" data-index="${index}" aria-label="Delete ${label}" title="Delete liability"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" stroke-linecap="round"/></svg></button>
       </div>
     </div>`;
   }).join('') || '<p class="form-hint">No liabilities added.</p>';
@@ -475,8 +475,8 @@ function renderEsopProfileFields(): string {
               <td><input class="esop-quantity profile-editable-field ${editingEsopIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" type="number" min="0" step="1" value="${holding.quantity}" ${editingEsopIndices.has(index) ? '' : 'readonly'}></td>
               <td><span class="esop-value" data-index="${index}">Fetching...</span></td>
               <td>
-                <button type="button" class="btn-secondary edit-esop-holding-btn" data-index="${index}" aria-label="${editingEsopIndices.has(index) ? 'Save' : 'Modify'} ${escapeHtml(holding.name || 'holding')}" title="${editingEsopIndices.has(index) ? 'Save changes' : 'Modify holding'}">${editingEsopIndices.has(index) ? '✓' : '✎'}</button>
-                <button type="button" class="btn-secondary delete-esop-holding-btn" data-index="${index}" aria-label="Delete ${escapeHtml(holding.name || 'holding')}" title="Delete holding">🗑</button>
+                <button type="button" class="btn-secondary edit-esop-holding-btn" data-index="${index}" aria-label="${editingEsopIndices.has(index) ? 'Save' : 'Modify'} ${escapeHtml(holding.name || 'holding')}" title="${editingEsopIndices.has(index) ? 'Save changes' : 'Modify holding'}">${editingEsopIndices.has(index) ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" stroke-linejoin="round"/></svg>'}</button>
+                <button type="button" class="btn-secondary delete-esop-holding-btn" data-index="${index}" aria-label="Delete ${escapeHtml(holding.name || 'holding')}" title="Delete holding"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" stroke-linecap="round"/></svg></button>
               </td>
               <input class="esop-symbol" data-index="${index}" type="hidden" value="${escapeHtml(holding.symbol)}">
               <input class="esop-currency" data-index="${index}" type="hidden" value="${escapeHtml(holding.currency)}">
@@ -911,12 +911,12 @@ function attachProfileHandlers(context: FeatureContext) {
         }
 
         await context.portfolio.save(D, { awaitCloud: true });
-        context.ports.ui.showToast('✓ Saved to Firestore');
-        saveCloudBtn.textContent = '✓ Saved';
+        context.ports.ui.showToast('Saved to Firestore');
+        saveCloudBtn.textContent = 'Saved';
       } catch (e) {
         console.error('[Profile] Firestore save failed:', e);
-        context.ports.ui.showToast('✗ Firestore sync failed', 3000, 'warning');
-        saveCloudBtn.textContent = '☁ Save to Firestore';
+        context.ports.ui.showToast('Firestore sync failed', 3000, 'warning');
+        saveCloudBtn.textContent = 'Save to Firestore';
         updateButtonState();
       } finally {
         setTimeout(() => {
@@ -1244,7 +1244,7 @@ export async function saveProfile(): Promise<boolean> {
     // ==================== SHOW VALIDATION ERRORS ====================
     if (validationErrors.length > 0) {
       const errorMessages = validationErrors.map((e) => e.message).join('; ');
-      activeContext.ports.ui.showToast(`⚠️ Validation failed: ${errorMessages}`, 4000, 'warning');
+      activeContext.ports.ui.showToast(`Validation failed: ${errorMessages}`, 4000, 'warning');
       console.warn('Profile validation errors:', validationErrors);
       return false;
     }
@@ -1309,7 +1309,7 @@ async function handlePDFImport(event: Event) {
       html += `<p><strong>${result.investor.name}</strong> | PAN: ${result.investor.pan}</p>`;
       html += '<h5>Mutual Funds:</h5>';
       soaHoldings.forEach(h => {
-        html += `<p>📈 ${h.schemeName}: ${Math.round(h.balanceUnits)} units`;
+        html += `<p>${h.schemeName}: ${Math.round(h.balanceUnits)} units`;
         html += ` | Invested: ₹${Math.round(h.investedValue).toLocaleString('en-IN')}`;
         html += ` | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
       });
@@ -1317,11 +1317,11 @@ async function handlePDFImport(event: Event) {
       if (dematHoldings.length) {
         html += '<h5>Demat Holdings (not imported — ISIN unavailable in summary):</h5>';
         dematHoldings.forEach(h => {
-          html += `<p>📊 ${h.schemeName}: ${Math.round(h.balanceUnits)} units | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
+          html += `<p>${h.schemeName}: ${Math.round(h.balanceUnits)} units | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
         });
       }
       html += `<p>Format: ${kind}${kind === 'DETAILED' ? ` — ${ledgerTransactions.length} transactions will be added to the ledger` : ''}</p>`;
-      for (const d of reconciliation.diagnostics) html += `<p class="form-hint">⚠ ${d}</p>`;
+      for (const d of reconciliation.diagnostics) html += `<p class="form-hint">${d}</p>`;
       html += '<h5>What will change</h5>';
       html += `<p><strong>${plan.added.length}</strong> new SIP${plan.added.length === 1 ? '' : 's'}, ` +
         `<strong>${plan.updated.length}</strong> updated (units only — your monthly amount, start date and cost basis are kept), ` +
@@ -1345,7 +1345,7 @@ async function handlePDFImport(event: Event) {
     }
   } catch (e) {
     console.error('PDF import error:', e);
-    activeContext.ports.ui.showToast('✗ Failed to parse PDF');
+    activeContext.ports.ui.showToast('Failed to parse PDF');
   }
 }
 
@@ -1360,7 +1360,7 @@ async function confirmPDFImport() {
   const before = captureStateSnapshot(D);
   const meta = (window as any)._pendingCASMeta;
   if (meta?.reconciliation?.stale) {
-    activeContext.ports.ui.showToast('✗ Import blocked: this statement is older than the last imported CAS.');
+    activeContext.ports.ui.showToast('Import blocked: this statement is older than the last imported CAS.');
     return;
   }
   const record = buildCasImportRecord({
@@ -1388,7 +1388,7 @@ async function confirmPDFImport() {
   const container = document.getElementById('profile');
   if (container) renderProfile(container);
   showImportSummary(summary);
-  activeContext.ports.ui.showToast('✓ CAS imported', 4000, 'info');
+  activeContext.ports.ui.showToast('CAS imported', 4000, 'info');
   (window as any)._pendingCASImport = null;
   (window as any)._pendingCASPlan = null;
   (window as any)._pendingCASMeta = null;
