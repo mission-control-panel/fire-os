@@ -345,7 +345,7 @@ issuer, audience, expiry), validates the request and
 extracted-proposal envelopes with Zod in `shared/assistant-policy.js`, applies
 the separate prompt regex policy, rate limits per user (with a per-IP guard),
 forwards a system prompt and conversation to Workers AI
-(`@cf/meta/llama-3.1-8b-instruct-fp8` via the native `AI` binding), extracts only a
+(`meta/muse-ember-1.1` via the native `AI` binding), extracts only a
 complete plain or fenced JSON proposal from model output, and returns the reply — a deterministic fallback
 reply when the model is unavailable. Signed-out users get a sign-in prompt and
 no request is sent.

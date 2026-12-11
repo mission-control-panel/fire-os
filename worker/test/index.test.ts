@@ -271,7 +271,8 @@ describe('Assistant Worker', () => {
 
   it('forwards validated context and only returns allowed proposal fields', async () => {
     const aiRun = vi.fn().mockResolvedValue({
-      response: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
+      output_text:
+        '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
     });
 
     const response = await worker.fetch(
@@ -290,7 +291,7 @@ describe('Assistant Worker', () => {
     );
     const [model, payload] = aiRun.mock.calls[0] as [
       string,
-      { messages: Array<{ content: string }>; max_tokens: number },
+      { input: Array<{ content: string }>; max_output_tokens: number; safety_identifier: string },
     ];
 
     expect(response.status).toBe(200);
@@ -298,11 +299,12 @@ describe('Assistant Worker', () => {
       reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(model).toBe('@cf/meta/llama-3.1-8b-instruct-fp8');
-    expect(payload.messages[0].content).toContain('Current user context');
-    expect(payload.messages[0].content).toContain('partial');
-    expect(payload.messages[0].content).toContain('do not recommend trades');
-    expect(payload.max_tokens).toBe(180);
+    expect(model).toBe('meta/muse-ember-1.1');
+    expect(payload.input[0].content).toContain('Current user context');
+    expect(payload.input[0].content).toContain('partial');
+    expect(payload.input[0].content).toContain('do not recommend trades');
+    expect(payload.max_output_tokens).toBe(180);
+    expect(payload.safety_identifier).toMatch(/^user-[0-9a-f]{8}$/);
   });
 
   it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
@@ -328,7 +330,7 @@ describe('Assistant Worker', () => {
     };
     const aiRun = vi
       .fn()
-      .mockResolvedValue({ response: 'ok', usage: { prompt_tokens: 10, completion_tokens: 5 } });
+      .mockResolvedValue({ output_text: 'ok', usage: { input_tokens: 10, output_tokens: 5 } });
 
     const response = await worker.fetch(queryRequest(), { ...env, AI: { run: aiRun } }, {
       tracing,
@@ -343,7 +345,7 @@ describe('Assistant Worker', () => {
     }
     expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
     expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
-    expect(spans[1].attrs['gen_ai.request.model']).toBe('@cf/meta/llama-3.1-8b-instruct-fp8');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('meta/muse-ember-1.1');
     expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
     expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
     const allKeys = spans.flatMap((s) => Object.keys(s.attrs));

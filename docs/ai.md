@@ -9,7 +9,7 @@ Deep Chat UI
  -> buildContextSummary(state, sendExact)
  -> POST { question, contextSummary, messages, sendExact }
  -> Cloudflare Worker (via VITE_ASSISTANT_API_URL, dev and production)
- -> shared shape/prompt policy -> Cloudflare Workers AI (@cf/meta/llama-3.1-8b-instruct-fp8 via AI binding)
+ -> shared shape/prompt policy -> Cloudflare Workers AI (meta/muse-ember-1.1 via AI binding)
  <- { reply, proposedChanges? }
  -> display reply; validate proposal -> diff -> user confirmation
  -> optional re-authentication -> snapshot -> apply -> local/cloud persistence
@@ -114,8 +114,9 @@ A request whose `Origin` is not in the list does not receive its own origin
 echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
 `fire-os-dd6d6.web.app`) and the local dev server. Inference uses the native
-Workers AI binding (`env.AI.run('@cf/meta/llama-3.1-8b-instruct-fp8', …)`,
-`max_tokens: 180`) — no external API key exists to expire or leak. Any model
+Workers AI binding (`env.AI.run('meta/muse-ember-1.1', …)`,
+`input` + `max_output_tokens: 180` + opaque `safety_identifier`) — no external
+API key exists to expire or leak. Any model
 error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
 unavailable" reply; provider error detail never reaches the client. Other
@@ -138,7 +139,7 @@ avoid PII/raw data, and only propose minimal top-level JSON when needed. It
 clarifies `exact.holdings.sip` means current SIP market value, while
 `exact.monthlySipContribution` is the monthly contribution.
 
-The model is fixed to `@cf/meta/llama-3.1-8b-instruct-fp8` via the Workers AI
+The model is fixed to `meta/muse-ember-1.1` via the Workers AI
 binding. Reply extraction reads the binding's `response` string (or a
 compatible first-choice content). Proposal extraction accepts
 only a complete JSON object or complete fenced JSON response, then
@@ -214,7 +215,8 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
 5. Worker applies IP limiter then calls Workers AI
-   (`@cf/meta/llama-3.1-8b-instruct-fp8`, `max_tokens:180`) via the `AI` binding.
+   (`meta/muse-ember-1.1`, `input` messages, `max_output_tokens:180`,
+   `safety_identifier` = opaque conversation id) via the `AI` binding.
 6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
@@ -231,7 +233,7 @@ explain plain language, use INR, not reveal/request PII, propose only minimal
 top-level JSON, and leave all mutations for explicit client approval. Production
 Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
-Inference is fixed to `@cf/meta/llama-3.1-8b-instruct-fp8` through the Workers AI
+Inference is fixed to `meta/muse-ember-1.1` through the Workers AI
 binding (`[ai] binding = "AI"` in `worker/wrangler.toml`) — the platform-native
 path requiring no external key. Each turn emits custom spans (`invoke_agent`
 wrapping a nested `chat` span, identity attributes on both, conversation id as
