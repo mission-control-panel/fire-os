@@ -291,7 +291,7 @@ describe('Assistant Worker', () => {
     );
     const [model, payload] = aiRun.mock.calls[0] as [
       string,
-      { input: Array<{ content: string }>; max_output_tokens: number; safety_identifier: string },
+      { messages: Array<{ content: string }>; max_tokens: number },
     ];
 
     expect(response.status).toBe(200);
@@ -300,11 +300,10 @@ describe('Assistant Worker', () => {
       proposedChanges: { profile: { age: 40 } },
     });
     expect(model).toBe('@cf/meta/llama-3.2-3b-instruct');
-    expect(payload.input[0].content).toContain('Current user context');
-    expect(payload.input[0].content).toContain('partial');
-    expect(payload.input[0].content).toContain('do not recommend trades');
-    expect(payload.max_output_tokens).toBe(180);
-    expect(payload.safety_identifier).toMatch(/^user-[0-9a-f]{8}$/);
+    expect(payload.messages[0].content).toContain('Current user context');
+    expect(payload.messages[0].content).toContain('partial');
+    expect(payload.messages[0].content).toContain('do not recommend trades');
+    expect(payload.max_tokens).toBe(180);
   });
 
   it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
