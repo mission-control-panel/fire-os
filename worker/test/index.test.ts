@@ -316,7 +316,7 @@ describe('Assistant Worker', () => {
     expect(payload.messages[0].content).toContain('Current user context');
     expect(payload.messages[0].content).toContain('partial');
     expect(payload.messages[0].content).toContain('do not recommend trades');
-    expect(payload.max_tokens).toBe(1024);
+    expect(payload.max_tokens).toBe(2048);
     expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 

@@ -185,7 +185,7 @@ rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
 to OpenRouter (`meta/muse-ember-1.1:free`, then `openrouter/free` router),
-max 1024 output tokens, 25s timeout. A
+max 2048 output tokens, 25s timeout. A
 model error returns HTTP 200 with a deterministic `{ reply, fallback:
 true }` so the client degrades gracefully instead of surfacing an opaque
 provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it

@@ -464,10 +464,11 @@ export default {
                 models: OPENROUTER_MODELS,
                 messages: [{ role: 'system', content: systemPrompt }, ...messages],
                 // Reasoning-capable free models spend output budget on hidden
-                // reasoning first; 180 tokens produced empty content live
-                // (verified 2026-12-11). 1024 leaves room for a short answer;
-                // the system prompt still targets ~80 words.
-                max_tokens: 1024,
+                // reasoning first: 180 and 1024 both produced empty content
+                // live (reasoning_tokens=1022, finish=length at 1024 cap).
+                // 2048 leaves room for the short answer; the system prompt
+                // still targets ~80 words.
+                max_tokens: 2048,
                 stream: false,
               }),
               signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
