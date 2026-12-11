@@ -86,11 +86,13 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// Owner-directed (2026-12-11): meta/muse-ember-1.1 on Workers AI, called with
-// the { input, max_output_tokens, safety_identifier } shape. (The previous
-// llama-3.1-8b-instruct-fp8 was deprecated 2026-11-20, error 5028, verified
-// live despite still appearing in catalog HTML.)
-const WORKERS_AI_MODEL = 'meta/muse-ember-1.1';
+// Free native Workers AI model (owner chose $0 route 2026-12-11):
+// meta/muse-ember-1.1 was accepted but fails with error 2021 (insufficient
+// unified billing credits — provider models need prepaid AI Gateway credits,
+// verified live). Native @cf/ models run on the free neuron tier. The previous
+// llama-3.1-8b-instruct-fp8 was deprecated 2026-11-20 (error 5028, verified
+// live). Verify liveness with a real call after changing models.
+const WORKERS_AI_MODEL = '@cf/meta/llama-3.2-3b-instruct';
 
 const MAX_REQUEST_BYTES = 100_000;
 
