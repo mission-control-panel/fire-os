@@ -115,7 +115,7 @@ echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
 `fire-os-dd6d6.web.app`) and the local dev server. Inference uses OpenRouter
 Chat Completions (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`,
-`messages` + `max_tokens: 1024`, 25s timeout) with the server-side
+`messages` + `max_tokens: 2048`, 25s timeout) with the server-side
 `OPENROUTER_API_KEY` secret; a missing key returns 500 before any model call.
 Any model error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
@@ -216,7 +216,7 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    transcript.
 5. Worker applies IP limiter then calls OpenRouter
    (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`, `messages`,
-   `max_tokens:1024`, 25s timeout) with the server-side API key.
+   `max_tokens:2048`, 25s timeout) with the server-side API key.
 6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
