@@ -184,7 +184,7 @@ and matching latest question, blocks destructive/PII prompts, then applies the
 rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
-to Workers AI (`@cf/meta/llama-3.1-8b-instruct-fp8`), max 180 output tokens. A
+to Workers AI (`meta/muse-ember-1.1`), max 180 output tokens. A
 model error returns HTTP 200 with a deterministic `{ reply, fallback:
 true }` so the client degrades gracefully instead of surfacing an opaque
 provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it
