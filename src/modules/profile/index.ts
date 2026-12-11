@@ -5,7 +5,12 @@
 
 import { formatCurrency } from '../../lib/formatters';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
-import { parseCASPDF, CASParseResult } from './pdf-parser';
+import { extractCASItems, parseCASItems, CasPasswordRequiredError, CASParseResult } from './pdf-parser';
+import {
+  MF_CENTRAL_URL, MF_CENTRAL_STEPS, appendCasImport, buildCasImportRecord, detectCasKind,
+  mergeCasTransactions, parseDetailedTransactions, reconcileCas, sha256Hex, toLedgerTransactions,
+  validateCasFile,
+} from './cas-refresh';
 import { validateFormInput, handleError, ValidationRules } from '../../lib/error-handler';
 import { calculateAgeFromDateOfBirth } from '../../types/portfolio';
 import { undoLastSavedPortfolioChange } from '../../lib/storage';
@@ -185,6 +190,7 @@ export function renderProfile(container: HTMLElement, context: FeatureContext = 
         <h3>Data Management</h3>
         <div class="data-actions" style="display: flex; gap: 1rem; align-items: center; margin-top: 0.5rem;">
           <button id="import-pdf-btn" class="btn-primary">📄 Import CAS PDF</button>
+          <a id="mf-central-refresh-btn" class="btn-primary" href="${MF_CENTRAL_URL}" target="_blank" rel="noopener noreferrer">↗ Refresh via MF Central</a>
           <button id="export-backup-btn" class="btn-secondary">Download Backup</button>
           <button id="import-backup-btn" class="btn-secondary" type="button">Restore Backup</button>
           <button id="export-csv-btn" class="btn-secondary" type="button">Export CSV</button>
@@ -195,6 +201,11 @@ export function renderProfile(container: HTMLElement, context: FeatureContext = 
           <span class="save-cloud-hint" style="display: none; color: var(--text-secondary); font-size: 0.875rem;">Log in to sync to Firestore</span>
         </div>
         <p id="backup-reminder" class="form-hint"></p>
+        <div id="mf-central-guidance" class="form-hint">
+          <p><strong>Refresh holdings:</strong> ${MF_CENTRAL_STEPS.join(' ')} Sign in only on MF Central — never enter MF Central credentials or OTPs here. The PDF is parsed in this browser and never uploaded.</p>
+          <p id="cas-last-import">${D.casImports?.[0] ? `Last CAS import: statement as on ${D.casImports[0].asOnDate} (${D.casImports[0].kind}), imported ${new Date(D.casImports[0].importedAt).toLocaleString()} — ${D.casImports[0].holdingCount} holdings.` : 'No CAS import yet.'}</p>
+          ${D.casImports?.length ? `<p>Import history: ${D.casImports.slice(0, 5).map((r) => `${r.asOnDate || 'unknown date'} (${r.kind}, ${r.added} added/${r.updated} updated)`).join('; ')}</p>` : ''}
+        </div>
         <p class="privacy-notice"><strong>Privacy:</strong> your portfolio is stored in this browser unless you sign in and choose cloud sync. The Assistant sends a sanitized summary of your data to the FIRE OS assistant service; exact figures are sent only if you turn on "Send exact figures". JSON backups and CSV exports download locally and include financial details; store them securely.</p>
         <p class="completeness-status">Profile completeness: ${calculateProfileCompleteness(D)}%</p>
         <input type="file" id="pdf-input" accept=".pdf" style="display: none;">
@@ -1258,10 +1269,32 @@ export async function saveProfile(): Promise<boolean> {
 async function handlePDFImport(event: Event) {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
+  input.value = '';
   if (!file) return;
+  const invalid = validateCasFile(file);
+  if (invalid) { activeContext.ports.ui.showToast(invalid); return; }
 
   try {
-    const result = await parseCASPDF(file);
+    let extracted;
+    try {
+      extracted = await extractCASItems(file);
+    } catch (err) {
+      if (!(err instanceof CasPasswordRequiredError)) throw err;
+      // Password is held in memory for this one parse attempt only; never persisted or logged.
+      const password = window.prompt('This CAS PDF is password-protected. Enter its password (kept only in memory for this parse):');
+      if (!password) { activeContext.ports.ui.showToast('CAS import cancelled: password not provided.'); return; }
+      extracted = await extractCASItems(file, password);
+    }
+    const result = parseCASItems(extracted.items);
+    const kind = detectCasKind(extracted.items);
+    const detailed = kind === 'DETAILED'
+      ? parseDetailedTransactions(extracted.items)
+      : { transactions: [], unsupportedRows: 0 };
+    const ledgerTransactions = toLedgerTransactions(detailed.transactions);
+    const reconciliation = reconcileCas(
+      Object.values(D.sip).map((f) => f.name), result, D.casImports ?? [], kind, detailed.unsupportedRows,
+    );
+    const fileSha256 = await sha256Hex(extracted.arrayBuffer);
     const soaHoldings = result.holdings.filter(h => h.type === 'soa');
 
     // Plan the merge before mutating anything so the preview can show exactly
@@ -1287,6 +1320,8 @@ async function handlePDFImport(event: Event) {
           html += `<p>📊 ${h.schemeName}: ${Math.round(h.balanceUnits)} units | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
         });
       }
+      html += `<p>Format: ${kind}${kind === 'DETAILED' ? ` — ${ledgerTransactions.length} transactions will be added to the ledger` : ''}</p>`;
+      for (const d of reconciliation.diagnostics) html += `<p class="form-hint">⚠ ${d}</p>`;
       html += '<h5>What will change</h5>';
       html += `<p><strong>${plan.added.length}</strong> new SIP${plan.added.length === 1 ? '' : 's'}, ` +
         `<strong>${plan.updated.length}</strong> updated (units only — your monthly amount, start date and cost basis are kept), ` +
@@ -1300,6 +1335,12 @@ async function handlePDFImport(event: Event) {
       preview.innerHTML = html;
       (window as any)._pendingCASImport = result;
       (window as any)._pendingCASPlan = plan;
+      (window as any)._pendingCASMeta = {
+        kind, fileSha256, fileSize: file.size, source: 'MANUAL' as const,
+        reconciliation, ledgerTransactions,
+      };
+      const confirmBtn = document.getElementById('pdf-confirm-btn') as HTMLButtonElement | null;
+      if (confirmBtn) confirmBtn.disabled = reconciliation.stale;
       modal.style.display = 'flex';
     }
   } catch (e) {
@@ -1317,14 +1358,28 @@ async function confirmPDFImport() {
   if (!result || !plan) return;
 
   const before = captureStateSnapshot(D);
+  const meta = (window as any)._pendingCASMeta;
+  if (meta?.reconciliation?.stale) {
+    activeContext.ports.ui.showToast('✗ Import blocked: this statement is older than the last imported CAS.');
+    return;
+  }
+  const record = buildCasImportRecord({
+    id: `cas-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    source: meta?.source ?? 'MANUAL', kind: meta?.kind ?? 'UNKNOWN', result,
+    fileSha256: meta?.fileSha256, fileSize: meta?.fileSize ?? 0,
+    transactionCount: meta?.ledgerTransactions?.length ?? 0,
+    added: plan.added.length, updated: plan.updated.length, untouched: plan.untouched.length,
+  });
+  const candidate: Parameters<typeof applyPortfolioCsvImport>[0] = {
+    sip: plan.sip, demat: plan.demat,
+    casImports: appendCasImport(D.casImports ?? [], record),
+  };
+  if (meta?.ledgerTransactions?.length) {
+    candidate.transactionLedger = mergeCasTransactions(D.transactionLedger, meta.ledgerTransactions);
+  }
 
   // Apply the merge through the same save path used by CSV/JSON imports.
-  await applyPortfolioCsvImport(
-    { sip: plan.sip, demat: plan.demat },
-    activeContext,
-    'merge',
-    true,
-  );
+  await applyPortfolioCsvImport(candidate, activeContext, 'merge', true);
 
   const modal = document.getElementById('pdf-confirmation');
   if (modal) modal.style.display = 'none';
@@ -1334,6 +1389,9 @@ async function confirmPDFImport() {
   if (container) renderProfile(container);
   showImportSummary(summary);
   activeContext.ports.ui.showToast('✓ CAS imported', 4000, 'info');
+  (window as any)._pendingCASImport = null;
+  (window as any)._pendingCASPlan = null;
+  (window as any)._pendingCASMeta = null;
 }
 
 /**
@@ -1344,6 +1402,7 @@ function cancelPDFImport() {
   if (modal) modal.style.display = 'none';
   (window as any)._pendingCASImport = null;
   (window as any)._pendingCASPlan = null;
+  (window as any)._pendingCASMeta = null;
 }
 
 

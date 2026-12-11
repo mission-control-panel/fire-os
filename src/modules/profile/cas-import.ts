@@ -1,5 +1,5 @@
 import type { DematHolding, SIPFund } from '../../types/portfolio';
-import type { CASParseResult, CASHolding } from './pdf-parser';
+import type { CASParseResult } from './pdf-parser';
 
 /**
  * Normalize a name for case-insensitive, whitespace-insensitive comparison.

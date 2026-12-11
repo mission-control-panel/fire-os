@@ -13,6 +13,8 @@ export default tseslint.config(
       // Installed agent tooling (ui-ux-pro-max), vendored by `uipro init`.
       // Not project source; ESLint does not read .gitignore.
       '.opencode/**',
+      // Installed agent hooks (gitignored under .github/modernize).
+      '.github/modernize/**',
     ],
   },
   eslint.configs.recommended,

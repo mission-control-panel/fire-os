@@ -20,9 +20,10 @@ Nanostores atoms to components through `useSyncExternalStore`, and
 
 **Sidebar navigation.** Persistent from the `lg` breakpoint up; below it the
 sidebar is an off-canvas drawer driven by a native `<details>` disclosure, so no
-JS state is involved. Links are `NavLink`s, so the active route carries
-`aria-current="page"` automatically. Accessible names are exactly Profile,
-Dashboard, Calculators, Insurance, Plan, ESOP and Assistant — the e2e specs
+JS state is involved. Exact-match routes use `NavLink`; Profile uses an
+alias-aware `Link` because `/profile` maps to `/`. The active route carries
+`aria-current="page"`. Accessible names are exactly Profile, Dashboard,
+Calculators, Insurance, Plan, Goals, ESOP and Assistant — the e2e specs
 locate several of them by role and name. Every interactive element carries a
 `:focus-visible` outline.
 
@@ -174,11 +175,45 @@ clamped nonnegative and subtracted. Composition percentages use gross assets
 present, otherwise monthly amount × inclusive elapsed local-calendar months
 (date-fns `differenceInCalendarMonths`). The start date may be `YYYY-MM` or a
 persisted full `YYYY-MM-DD` (its month is used); non-padded (`2024-1`) or
-impossible (`2024-13`) months count as zero. SIP XIRR
+impossible (`2024-13`) months count as zero. Fund-level SIP XIRR
 generates one negative monthly flow from start month plus a positive current
-value on now; total XIRR is the simple mean of fund XIRRs. FI target is user
+value on now; portfolio total XIRR uses one combined dated cash-flow solve from
+the transaction ledger when available and labels the legacy SIP schedule fallback
+as estimated. It is no longer a simple mean of fund XIRRs. FI target is user
 entry; progress is current net worth / target (0 when no target), with years
 remaining only when already achieved. Drawdown is max(0, `(high-level)/high`).
+
+Shared financial math in `src/lib/calculations.ts` bounds non-finite and negative
+inputs, treats zero-rate SIP growth as principal-only, and floors pause horizons
+to whole months. Projection horizons are capped at 100 years so malformed input
+cannot create unbounded values; annual rates are bounded to -99% through 1,000%
+and finite outputs are capped at `Number.MAX_SAFE_INTEGER`. Negative pause growth
+does not reduce the missed-contribution cost; callers continue to provide display
+rounding.
+
+SWP's **Simulate Withdrawal** action is read-only: it previews a validated plan
+and never changes holdings or expenses. **Record Withdrawal** is the explicit
+write action; it requires fresh NAVs, records only the actual reconciled amount,
+and uses an idempotency key to prevent duplicate monthly withdrawals. Automatic
+SWP execution uses the same recording path. A missing/stale valuation blocks the
+plan and reports the reason.
+
+Each holding valuation is also classified as current, stale, missing, or explicit
+zero. Missing NAVs are not coerced into zero and are excluded from numeric totals;
+the dashboard shows priced coverage and provenance. Stale last-good values remain
+visible for a partial total, but SIP P&L is shown as unknown until fresh data is
+available.
+
+### Goals — `src/app/routes/goals-wizard.tsx`
+
+Goals is a migrated React route. The form requires a named goal, a target
+strictly above ₹10, a `YYYY-MM` target month, and a priority of at least 1;
+validation is rendered inline rather than through browser-native bubbles.
+Submitted goals preserve the optional monthly contribution and render as a
+table row with Indian currency formatting, funding progress and shortfall. The
+row also shows the inflation-adjusted target at the target month and the
+monthly contribution required under the planner's explicit 10% annual-return
+assumption; overdue and missing-input states remain visible.
 
 ### Planning Tools — `src/modules/calculators/`
 
@@ -195,12 +230,13 @@ remaining only when already achieved. Drawdown is max(0, `(high-level)/high`).
 - **SIP Pause:** defaults to current total monthly SIP, six months and 12% annual
   return. UI estimate is missed contributions = monthly × months; lost growth
   approximation = missed × (annual % / 12 / 100) × 12; total is their sum.
-   - **Tax planner:** `src/modules/calculators/tax/ltcg-planner.ts` approximates
-      long-term eligible SIP units as total units × (invested amount attributable
-      to months beyond 12 / total invested). Uses cached NAV; positive gains are
-      ranked descending. Allowance is max(0, `taxCalendar.harvestTarget` − lastHarvestedAmount),
-      recommendations allocate eligible
-      gain up to that amount and convert allocated gain fraction to units/value.
+   - **Tax planner:** `src/modules/calculators/tax/tax-lot-engine.ts` uses dated
+      ledger lots when available, classifies holding periods by asset class and
+      Indian financial year, and carries a versioned rule source URL. Realized
+      gains/losses and the configurable annual allowance are estimate inputs only;
+      no trade or redemption is initiated. Portfolios without dated lots retain
+      the legacy SIP-age estimate but expose `dataQuality: estimated` and explain
+      the assumption instead of presenting it as exact tax advice.
 - **SWP scheduler:** stores enabled, start month, monthly amount and rate field
       (rate is not used by execution). Manual simulation and daily auto-run reduce
       units in `DEFAULT_FUND_BUCKETS` order (large-cap → mid-cap → small-cap → gold → other). Matching uses
@@ -223,18 +259,22 @@ above for displayed behavior.
 
 ### Insurance — `src/modules/insurance/`
 
-Captures term cover/premium and health cover/premium/family size. The
-`insurance.term.expiryDate`, `insurance.term.provider`, `insurance.health.provider`
-and `insurance.vehicle` fields exist in state and validators but have no UI
-input. No insurance quote API is present. Health assessment and action-engine
-thresholds are described under Plan below.
+Captures term and health cover/premium/family size plus provider and expiry
+metadata. Optional policy records support employer/personal ownership,
+deductibles, health top-ups, dependents, waiting periods and exclusions. The
+planner aggregates active policies, excludes expired cover, surfaces renewal
+windows, and calculates transparent household-assumption gaps; it does not
+make a universal coverage recommendation. No insurance quote API is present.
+Health assessment and action-engine thresholds are described under Plan below.
 
 ### Plan — `src/modules/plan/`
 
-The health assessment combines four dimensions: FI progress (yellow if target
+The health assessment combines five dimensions: FI progress (yellow if target
 missing; low progress <10% is yellow), protection (red if no cover data;
 otherwise yellow when below target), savings rate (red <15%, yellow <30%,
-green otherwise; missing income is red), and portfolio watchdog. Watchdog
+green otherwise; missing income is red), accessible liquidity/runway (red below
+6 months, yellow when missing or between 6 and 12 months, green at 12+ months),
+and portfolio watchdog. Watchdog
 critical/high => red, other alert => yellow; overall is worst dimension. Term
 cover target is max(10×annual income, ₹1Cr); health cover target is ₹20L for
 family of two or less, otherwise ₹50L.
@@ -265,15 +305,39 @@ per rule and goal allocations deploy sequentially from remaining corpus.
 `esopDetails.vestingSchedule` is persisted and validated but is no longer
 rendered or edited anywhere. Quotes come
 from Yahoo Finance via the Worker `/api/market/quote` endpoint; FX converts to
+
+Optional detailed grants record the instrument kind (ESOP option, RSU, ESPP, or
+acquired shares), symbol, granted/vested/exercised/sold quantities, strike/cost,
+fair-market value, valuation date, currency and optional tax/FX assumptions.
+The synced detailed-grant contract intentionally accepts one record; additional
+legacy ESOP positions remain supported through the existing holdings collection.
+The lifecycle planner distinguishes available, partially vested, unvested and
+exhausted quantities. Stale or missing manual prices remain unavailable rather
+than becoming zero. Concentration is a read-only ratio against supplied net
+assets for the detailed grant only, and the goal-liquidation figure is capped by
+the current goal shortfall; neither scenario changes real holdings or implies a
+recommendation for legacy aggregate positions.
 INR. Value = quantity × quote ×
 INR rate. There is no manual holding valuation path: a failed quote or missing
 FX rate renders as unavailable. Stock quote freshness is 15 minutes.
+
+The Scenario Compare panel includes a Scenario Lab preview for inflation. The
+supporting pure module also provides deterministic debt-payoff, FD-ladder,
+rent-versus-buy and salary-growth calculations plus seeded market-stress and
+withdrawal-sequence paths and isolated scenario CRUD. These are read-only
+estimates with explicit assumptions and never mutate holdings or transactions.
 
 ### Assistant — `src/modules/assistant/`
 
 Chat, privacy context, write consent, proposal diffs, reauthentication, audit
 and undo are fully specified in [AI reference](ai.md). UI also displays Nifty
-timestamp/freshness and three starter questions.
+timestamp/freshness and three starter questions. The panel uses theme tokens
+(`--card-bg`, `--bg-secondary`, `--text-*`, `--status-*`) in both schemes;
+Deep Chat is themed via its JS style properties (`chatStyle`, `textInput`,
+`messageStyles`) resolved from computed tokens and re-applied on
+`themeChanged`, since its shadow DOM ignores page CSS variables. The mode
+badge and write-consent button stay in sync, an exact-figures warning shows
+while that toggle is on, and starters hide after the first user message.
 
 ## Shared UI and formatting
 
@@ -327,7 +391,12 @@ subscription and cleanup. Its labels are honest about the active scope: in
 local-only mode an idle coordinator reads "Local-only (not cloud synced)" rather
 than "Synced", and the market-data row only shows "Up to date" after a refresh
 that actually fetched a NAV — a refresh with nothing to fetch stays "Not
-refreshed yet". `crashAlertStore` is not cleared by
+refreshed yet". The panel also exposes a `data-trust-summary` status with the
+highest-priority next step: stale or incomplete valuations request a refresh,
+market errors are called out without hiding portfolio totals, and incomplete
+profiles link to Profile. `Profile completeness` is exposed as an accessible
+progress bar.
+`crashAlertStore` is not cleared by
 `resetScopeStatuses`; the Nifty monitor owns its value.
 
 Ownership is unchanged: these stores are ephemeral UI signals only — durable
@@ -338,6 +407,12 @@ Other UI still listens for auth/profile DOM events; offline
 status is browser connectivity, not proof a queued remote write has
 completed. Build/type checks: `npm run build`; format/lint: `npm run format:check`,
 `npm run lint`; unit tests: `npm test`; browser workflows: `npm run test:e2e`.
+
+The React shell uses separate desktop and mobile primary-navigation landmarks so
+the legacy route IDs remain unique. On narrow screens the native disclosure is
+keyboard-operable, exposes its controlled navigation landmark, closes after a
+route is selected, and returns focus to its summary. The Profile link is marked
+active only for `/` and `/profile`, not for descendant routes.
 
 ## Profile: field lifecycle and data-management workflows
 
@@ -413,7 +488,15 @@ INR amount. This refresh is separate from detailed grant/vesting fields in
 
 ### CAS PDF import (exact flow)
 
-1. Hidden file input accepts `.pdf`; `parseCASPDF()` uses FileReader to load an
+0. **Guided MF Central refresh (optional entry):** "Refresh via MF Central"
+   (`#mf-central-refresh-btn`) opens `https://app.mfcentral.com/investor/signin`
+   in a new tab. Authentication and CAS download happen only there; the user
+   returns and uses step 1. No stable CAS deep-link is assumed (the MF Central
+   SPA answers every path identically — FIRE26-25). The panel shows the last
+   import and recent history from `casImports`; the dashboard data-trust panel
+   shows the same freshness (`#cas-freshness-value`).
+1. Hidden file input accepts `.pdf` (validated ≤10 MB, non-empty);
+   `extractCASItems()` uses FileReader to load an
    ArrayBuffer and loads local `/pdfjs/pdf.min.js` + worker assets on demand.
 2. PDF.js extracts each non-empty text item with page/x/y coordinates. Parser
    groups text into rows within 2 y-units; page 1 is searched for uppercase
@@ -425,15 +508,31 @@ INR amount. This refresh is separate from detailed grant/vesting fields in
    date and percent strings are parsed separately. Parenthesized amounts become
    negative. Empty 0-unit/0-market-value rows are discarded; duplicates keyed
    by identifier+scheme name keep the last row.
-4. UI previews investor name/PAN, SOA fund units/invested/current values, and
+4. `cas-refresh.ts` detects Summary vs Detailed CAS. Detailed statements get a
+   best-effort transaction parse (date + Purchase/Redemption/Dividend keyword +
+   amount + units); unparseable rows are counted as unsupported diagnostics.
+   A password-protected PDF triggers one in-memory password prompt — the
+   password is never persisted, logged, or uploaded. Reconciliation lists
+   funds absent from the statement (kept unchanged) and blocks confirmation
+   when the statement is older than the last imported one. UI previews
+   investor name/PAN, SOA fund units/invested/current values, and
    demat holdings marked not imported because the summary lacks ISIN. This is a
    confirmation preview, not a write.
-5. Confirm clears all existing SIP and demat records, then imports SOA rows as
-   `sipN` with parsed fund name, units, NAV date month (or current month),
-   monthlyAmount 0 and optional invested value as costBasis. Demat rows with
-   positive units become entries keyed from identifier (or normalized name),
-   `isin: ''`, parsed name/quantity/currentValue. It closes and re-renders; toast
-   says click Save to sync to cloud. Cancel discards pending parsed result.
+5. Confirm **merges** into the existing SIP and demat collections; it never
+   deletes records the statement does not mention. `planCasImport` matches SIPs
+   by normalized fund name: matched funds keep their `monthlyAmount`,
+   `startDate` and `costBasis` and only take the statement's units; new funds are
+   added as `sipN`, and absent funds are untouched. New SIPs use the parsed fund
+   name, units, NAV date month (or current month), monthlyAmount 0 and optional
+   invested value as costBasis. Demat rows with positive units are merged by
+   normalized name, preserving an existing ISIN, otherwise `isin: ''` with parsed
+   name/quantity/currentValue. Commit runs through `applyPortfolioCsvImport` in
+   `'merge'` mode, which awaits `portfolio.save()` before mutating in-memory
+   state, so a failed save leaves the prior portfolio intact. The same commit
+   appends a metadata-only `casImports` record (hash-deduped, bounded to 20)
+   and, for Detailed CAS, merges transactions into the canonical ledger
+   (`mergeCasTransactions`, dedup-key idempotent). It closes and
+   re-renders; toast reports `CAS imported`. Cancel discards pending parsed result.
 
 ### Backups and undo
 
@@ -513,8 +612,10 @@ SIP status defaults invested value to zero unless costBasis positive; otherwise
 it computes inclusive months between start month and now, with minimum one, and
 multiplies monthlyAmount. Current value is units×NAV. XIRR approximation emits
 one negative equal monthly flow from first-of-start-month for every elapsed
-month plus current value on current date; returns are averaged per fund without
-weighting. XIRR requires a plain `YYYY-MM` start date; a full `YYYY-MM-DD` or a
+month plus current value on current date. Portfolio XIRR uses linked ledger
+flows only when every tracked fund has explicit coverage and all terminal NAVs
+are current; otherwise it is estimated from the SIP schedule or unavailable.
+XIRR requires a plain `YYYY-MM` start date; a full `YYYY-MM-DD` or a
 malformed month returns null XIRR, as do nonpositive contribution or nonpositive
 value. The shared XIRR function requires positive and negative flows,
 drops invalid dates and non-finite amounts (null when fewer than two valid
@@ -527,7 +628,8 @@ Two further KPI helpers are exported but not rendered. `calculatePeriodReturn()`
 filters `CashFlow[]` to `[start, end]` inclusive and delegates to
 `calculateXirr`, returning null when an endpoint is invalid or the in-period flows
 cannot be solved; it never synthesizes historical holding values. It is not the
-value behind the SIP status XIRR above.
+value behind the period-return helper; it is not the value behind the SIP status
+XIRR above.
 `attributeNetWorthChange(start, end, contributions)` returns
 `{ startingValue, contributions, investmentReturn, endingValue }` with
 `investmentReturn = end − start − contributions`, clamping start and
@@ -566,6 +668,13 @@ render; required corpus is target/(1+return)^years available; if already above
 threshold coasting begins now; otherwise logs solve years from target/current
 and returns null if no positive return or beyond retirement age. Like
 `calculateFIAge()`, it throws on invalid parameters rather than returning null.
+The retirement engine is a separate pure calculation port: it reports net worth,
+gross and liability-adjusted FIRE-eligible corpus, excluded
+restricted/earmarked/unvested/illiquid assets, inflation-adjusted retirement
+spending, and explicit tax and pension assumptions. Pension is treated as gross
+income and taxed at the same effective rate as withdrawals. The dashboard and
+assistant consume the same result; outputs are estimates, not guaranteed returns,
+and the engine never mutates actual holdings.
 `compareFIScenarios()` projects each entered scenario through that same
 `calculateFIAge()` math and returns results in input order with an `assumptions`
 echo of the full input (label, corpus, SIP, step-up, return, goal, age);
@@ -578,21 +687,18 @@ an estimate, never as a guaranteed or actual return.
 
 ### Tax planner and tax calendar
 
-LTCG approximation includes only `state.sip`. Months held are inclusive from
-start month to now using local-calendar month difference; long-term months are
-`max(0, elapsed-12)`. The start date may be `YYYY-MM` or a persisted full
-`YYYY-MM-DD` (its month is used); non-padded or impossible months yield zero
-elapsed months. Invested amount
-uses positive costBasis else monthlyAmount×months; average monthly investment
-divides by max(1,elapsed), and estimated long-term invested is average × long-term
-months. Eligible units are total units × long-termInvested/fundInvested, clamped
-to [0,total units]. Current NAV uses scheme code/name matcher. Gains are
-`max(0,longTermValue-longTermInvested)`. Remaining cap = max(0,125000 − recorded
-lastHarvestedAmount); stored `harvestTarget` is not used for this calculation.
-Funds sort by gains descending. Per fund allocated gain is min(gain, remaining),
-units are longTermUnits×allocatedGain/gain, sale amount units×NAV. “Tax saved” UI
-is recommended gain ×12.5%. Record increments lastHarvestedAmount by planned
-gain and stores today's local calendar date; reset zeros both date and amount.
+When a reconciled transaction ledger with fresh NAV and supported instrument
+metadata is present, the planner uses dated FIFO lots, strict post-anniversary
+holding periods, configured `taxCalendar.harvestTarget`, and explicit
+`dataQuality`/rule provenance. Sold or transferred units are removed from current
+holdings; incomplete streams, missing valuations, unsupported instruments, and
+unknown cost basis remain non-actionable rather than falling back to stale SIP
+units. If no ledger data exists, the legacy `state.sip` month-age estimate is
+shown as estimated. The start date may be `YYYY-MM` or a persisted full
+`YYYY-MM-DD`; non-padded or impossible months yield zero elapsed months. Funds
+sort by gains descending. “Tax saved” is a planning estimate only. Record harvest
+increments `lastHarvestedAmount` by planned gain and stores today's local calendar
+date; reset zeros both date and amount.
 
 Section 80C screen reads `localStorage.epf_annual_contribution`, otherwise
 estimates EPF as monthlyIncome×50%×12%×12; adds term-life annual premium; fixed
@@ -655,6 +761,22 @@ cover the withdrawal. A manual simulator awaits cloud persistence.
   data; UI bar caps at 100). Remaining target can be negative. It does not
   project SIP future value.
 - **Watchdog:** generic fund thresholds based on user-owned `fundBuckets`; a configured limit per bucket produces alerts; thresholds are controlled via `watchdogRules`. It returns text guidance only; it does not alter investments or fetch manager status/AUM itself.
+- **Safety runway and crash protocol:** the Calculator, Dashboard safety card,
+  crash alert and Assistant share `portfolioSafetyReport()`. Current cash,
+  liquid funds, FD proceeds after any configured penalty, and restricted/illiquid
+  balances are shown separately. Fixed deposits use the optional persisted
+  `earlyRedemptionPenaltyRate`; no penalty is invented when it is absent.
+  Essential expenses are the stored monthly
+  `profile.annualExpenses` value; missing expenses or stale/missing valuations
+  show `Unavailable` rather than zero. The default crash protocol preserves 12
+  months of essential expenses and caps cumulative deployment; each level is a
+  read-only recommendation and cannot record a transaction. The calculator does
+  not offer an asset selector because crash amounts are calculated from the
+  shared accessible-liquidity total; when valuation coverage is incomplete, the
+  emergency-runway component breakdown is also shown as `Unavailable` rather
+  than a partial total. Allocation drift is
+  calculated against the user-owned fund-bucket targets and is suppressed when
+  valuation coverage is incomplete.
 - **Expense tracker:** adds/display persisted expenses from dashboard modal.
       Metric named monthlyAverage is rounded totalAmount / expense-record count, not
       grouped by month/date; `_startDate` is unused. It is data-only — the former

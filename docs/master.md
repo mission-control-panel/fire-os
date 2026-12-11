@@ -12,7 +12,7 @@ It targets Indian FIRE planning: profile, holdings and liabilities; market
 values; FI and retirement planning; insurance; tax planning; ESOP valuation; and
 review guidance. Guest portfolios remain in browser storage. Firebase-authenticated
 users get UID-scoped local storage plus Firestore synchronization. The Assistant
-is a separate proxy request to a Cloudflare Worker and OpenRouter.
+is a separate proxy request to a Cloudflare Worker (OpenRouter free-model inference).
 
 ```text
 src/index.html -> src/main.ts
@@ -61,7 +61,10 @@ change. A route marks progress with `data-migration-state`: while a route is a
 `placeholder` the legacy container keeps the `id` and the `active` class, and
 only a `migrated` route claims them itself. Two elements sharing one id would
 break the `#<id>.active` contract asserted by `e2e/portfolio.spec.ts`. The
-legacy top nav (`#legacy-nav`) is hidden because the React sidebar supersedes
+legacy containers are created under `#legacy-tabs` only for the not-yet-migrated
+routes (`profile`, `calculators`, `insurance`, `plan`, `esop`, `assistant`);
+Dashboard and Goals remain React-owned and are never duplicated in that bridge.
+The legacy top nav (`#legacy-nav`) is hidden because the React sidebar supersedes
 it. `FeatureRegistry` and its test are retired in the final migration PR.
 
 Routes are not session-gated. `profile` and `assistant` both work in guest mode
@@ -116,8 +119,9 @@ allowlisted by `PERSISTED_STATE_KEYS`. Major sections: `profile`; MF and SIP
 fund maps; FD, EPF, ESOP, bonds, custom assets, liabilities and demat; NAV/Nifty/
 FX caches; benchmark tracker; general planning `goals`; fund watchdog inputs; SWP
 and tax calendar; expenses; net-worth history; completed actions and milestones;
-insurance; ESOP detail/vesting and `liquidationRules` (general ESOP liquidation
-rules replacing the old fixed trigger enum); Assistant preferences
+insurance; ESOP detail/vesting, optional typed employee-equity grants and
+`liquidationRules` (general ESOP liquidation rules replacing the old fixed
+trigger enum); Assistant preferences
 (`assistant.sendExactFigures`, opt-in and false by default); and `marketHistory`,
 a bounded local cache of market series. `currentUser`, `_lastSavedAt`, and
 `_syncMetadata` are runtime-only. `persistedPortfolioSchema` (Zod) and
@@ -133,6 +137,23 @@ envelopes); it is idempotent and liberal in, strict out. Current payloads that
 already use the `goals`/`liquidationRules` shape pass through untouched. `mergeState()` deep-merges known object
 sections, unions milestones and `goals`/`liquidationRules` by id, deduplicates
 history dates, and keeps metadata explicit.
+
+The optional `transactionLedger` section is a versioned, bounded append-only
+contract from `src/lib/transaction-ledger.ts`. It stores money as integer paise
+and quantities as integer micro-units, keeps cost provenance explicit, and is
+validated with the persisted schema. Import is preview-first with deterministic
+deduplication and explicit merge/replace application; each application returns
+a rollback snapshot. Current SWP/expense records remain a separate legacy
+user-facing section until a deliberate migration maps them to ledger events.
+
+Goal planning is read-only and explicit about assumptions. `src/modules/plan/goal-planning.ts`
+inflates today's-rupees targets to the target month, calculates required monthly
+contribution and gap using a supplied return assumption, reports overdue or
+missing-input states, and assigns linked assets to the highest-priority goal
+only once so competing goals cannot double-count the same asset. The Goals route
+shows the inflation-adjusted target and planned monthly amount. The Plan health
+assessment also reports accessible emergency-runway status; missing expenses or
+stale valuations remain actionable unknowns rather than zero values.
 
 Storage keys are `fireOS_v2:anonymous` and `fireOS_v2:user:{uid}`; legacy
 `fireOS_v2` is copied to the anonymous scope on first read. `saveData()` refuses
@@ -190,11 +211,20 @@ with exponential delay for transient failures. Firestore owns
 validate envelope/holding structure. Payload metrics warn above 750 KB against
 Firestore's 1 MiB document ceiling.
 
+The `/portfolio` workspace is the first ledger-backed transaction surface. It
+records manual events in paise and micro-units, previews JSON/CSV imports,
+rejects duplicate rows before application, and derives FIFO holdings through
+`reconcileLedger()`. Merge and replace imports are explicit; neither mode
+creates external financial connections or orders.
+
 ## Data and calculation flows
 
-Market clients live in `src/modules/api/`. Mutual fund NAV calls MFAPI directly
-(four-hour cache, in-flight dedupe, 30s timeout, stale-cache fallback). Nifty,
-FX and ESOP quotes call the Worker `/api/market/*` endpoints, so the browser
+Market clients live in `src/modules/api/`. Mutual fund NAV and NAV history go
+through the Worker `/api/market/nav/{schemeCode}` proxy (api.mfapi.in sends no
+CORS headers, so direct browser calls fail — verified live 2026-12-11; direct
+MFAPI is only the no-Worker fallback): four-hour caches, in-flight dedupe,
+30s timeout, stale-cache fallback. Nifty,
+FX and ESOP quotes also call the Worker `/api/market/*` endpoints, so the browser
 needs no public CORS proxy or compiled key. Nifty uses a
 one-hour client cache then manual entry; FX caches for 24h and treats
 same-currency conversion as identity; ESOP quotes cache for 15 minutes in memory
@@ -216,19 +246,25 @@ Core formulas and their code locations:
 | Net-worth change attribution | `investmentReturn = end − start − contributions`, with start/contributions clamped ≥0 and non-finite inputs coerced to 0. Exported through `FeaturePorts` but not currently rendered | `src/modules/dashboard/kpis.ts` |
 | Portfolio composition | Each asset category / total assets; zero categories omitted | `src/modules/dashboard/kpis.ts` |
 | Period return | Annualized XIRR over flows dated within `[start, end]` inclusive; does not synthesize missing historical values. Returns null when an endpoint is invalid or the in-period flows cannot be solved. Exported helper, not the value behind the SIP status KPI | `src/modules/dashboard/kpis.ts`, `src/lib/calculations.ts` |
-| SIP P&L | Current value minus explicit cost basis or monthly contribution × elapsed months; XIRR approximates monthly cash outflows and current value | `src/modules/dashboard/kpis.ts`, `src/lib/calculations.ts` |
+| SIP P&L | Current value minus explicit cost basis or monthly contribution × elapsed months; portfolio XIRR combines dated ledger cash flows and current valuations when available, otherwise reports an explicitly estimated SIP fallback | `src/modules/dashboard/kpis.ts`, `src/lib/calculations.ts` |
 | FI progress | Net worth / user-entered FI target; achieved => 0 years remaining, otherwise unknown. With no positive target set, progress is 0% and years remaining stays unknown (never a false "achieved") | `src/modules/dashboard/kpis.ts` |
 | SIP future value | `P × (((1+r)^n − 1)/r)` with monthly rate; zero-rate fallback `P × n` | `src/lib/calculations.ts` |
 | XIRR | `xirr` package (Newton-Raphson) solves annualized return on dated cash flows; invalid dates/non-finite amounts are dropped (null when fewer than two valid flows remain), null when a sign is missing, and any package error (same-day flows, nonconvergence) or non-finite result converts to null | `src/lib/calculations.ts` |
 | Allocation drift | Current bucket percentage minus target (user-owned `fundBuckets.targetPercent`); recommend when absolute rounded drift >5 percentage points. Targets are user-configured per-bucket, default `0` (no recommendations when all targets 0). | `src/modules/calculators/portfolio-rebalancing.ts` |
 | FIRE-age scenario | Monthly compounding from annual CAGR, add SIP monthly, annual step-up default 10%; simulation caps at 1,000 months (~83 years) and returns `unreachable: true` with null age/months when the goal is not reached in that horizon | `src/modules/calculators/scenario-modeler.ts` |
 | Coast FIRE | Required today = target / `(1+return)^years`; coast age solves compound growth without contributions | `src/modules/calculators/scenario-modeler.ts` |
-| LTCG harvest | Estimated long-term units from SIP months older than 12; gains allocated up to the configured yearly allowance `taxCalendar.harvestTarget` (default 0) less last year's harvest. | `src/modules/calculators/tax/ltcg-planner.ts` |
+| Retirement projection | Pure corpus summary and retirement simulation separates liquid/investable FIRE-eligible assets from restricted, earmarked, unvested and illiquid assets; subtracts liabilities from usable FIRE corpus, inflates expenses to retirement, treats pension as gross income taxed at the same effective rate as withdrawals, and reports projected, already-retired, unreachable or unavailable states | `src/modules/retirement/retirement-engine.ts`, `src/core/feature-ports.ts` |
+| LTCG harvest | Uses exact dated transaction lots when available; otherwise labels the legacy SIP-age calculation as an estimate. The tax-lot engine records the financial year, versioned rule set, source URL, holding-period classification, realized gain/loss inputs and configurable annual allowance. | `src/modules/calculators/tax/tax-lot-engine.ts`, `src/modules/calculators/tax/ltcg-planner.ts` |
 | Emergency runway | Selected liquid assets / monthly expenses; UI floors to whole months | `src/modules/calculators/index.ts`, `src/lib/calculations.ts` |
-| SWP | Monthly amount redeemed across user-owned fund buckets in `DEFAULT_FUND_BUCKETS` order; records expense and reduces units | `src/modules/calculators/swp-scheduler.ts` |
+| SWP | Pure preview plans FIFO redemption across fresh-NAV fund units; explicit recording is idempotent, records the actual amount, and reduces units only after validation | `src/modules/calculators/swp-scheduler.ts` |
 | Insurance gap | Term target = max(annual income × 10, ₹1Cr); health target ₹20L for family ≤2 else ₹50L | `src/modules/plan/action-engine.ts`, `health-status.ts` |
 | Savings rate | (annual income − profile annualExpenses × 12) / annual income; `annualExpenses` is stored monthly (legacy key name), red <15%, yellow <30% | `src/modules/plan/health-status.ts` |
 | Profile age | date-fns strict `YYYY-MM-DD` parse; age from the UTC calendar day of today with the anniversary taken in today's year; null on malformed/impossible/future DOB or years 0000–0099 | `src/types/portfolio.ts` |
+
+SWP previews never mutate holdings, expenses, or schedules. Manual recording is a
+separate explicit action; automatic monthly execution uses a month idempotency key.
+Missing or stale NAVs block a plan rather than being treated as zero, and a
+shortfall records only the reconciled amount actually redeemed.
 
 These are app calculation semantics, including simplifications and defaults;
 they do not imply external trade execution. SWP modifies simulated portfolio
@@ -248,7 +284,9 @@ with a default of 0 when not set. Read [UI](ui.md) for tab-level logic and addit
   distinct series — persisted daily net-worth snapshots (sparse, never
   backfilled or interpolated, downsampled above 500 points) and fetched Nifty
   market history (benchmark only, always labeled with provider, freshness and
-  span). Charts are React
+  span). The data-trust panel summarizes stale valuations, market refresh
+  failures and profile completeness, with an accessible progress indicator and
+  a Profile next-step link. Charts are React
   components on the existing **Recharts** dependency (the legacy `chart.js`
   dependency and module CSS were removed); pure series/range/downsample logic
   lives in `chart-data.ts`, and the route refreshes NAVs/FX and benchmark
@@ -256,15 +294,38 @@ with a default of 0 when not set. Read [UI](ui.md) for tab-level logic and addit
   and conditional SWP and expense widgets.
 - **Planning Tools** (`src/modules/calculators/`): crash protocol, emergency
   runway, SIP pause, LTCG tax planner, SWP scheduler, allocation rebalancing and
-  side-by-side scenario comparison.
-- **Insurance** (`src/modules/insurance/`): term and health cover data. Term
-  expiry/provider, health provider and vehicle cover exist in state only and have
-  no UI input.
+  side-by-side scenario comparison. The isolated Scenario Lab adds bounded
+  deterministic inflation, debt-payoff, FD-ladder, rent-versus-buy,
+  salary-growth and seeded market-stress/withdrawal calculations; it never
+  mutates portfolio state.
+- **Investment analytics** (`src/modules/analytics/`): read-only currency and
+  sector exposure, concentration, explicitly sourced fund overlap and weighted
+  expense ratios. Historical volatility and max drawdown require an ordered,
+  positive real series; missing metadata remains an insufficient-data result.
+- **Insurance** (`src/modules/insurance/`): term and health cover data plus
+  provider/expiry metadata and optional employer/personal policy records.
+  Active-policy aggregation, renewal/expiry states and assumption-based gaps
+  preserve legacy summary fields; no quote API or universal recommendation is
+  provided.
 - **Plan** (`src/modules/plan/`): health score, action list, milestones,
   cashflow and history-oriented planning.
-- **ESOP Tools** (`src/modules/esop/`): vesting, liquidation rules and quoted valuation.
+- **ESOP Tools** (`src/modules/esop/`): legacy quoted valuation and liquidation
+  rules plus optional typed grant lifecycle planning for ESOP options, RSUs,
+  ESPP and acquired shares. Grant planning separates vested, available and
+  restricted quantities, rejects inconsistent quantities, and fails closed for
+  stale or missing manual valuations. The synced detailed-grant contract is
+  intentionally bounded to one record because Firestore Rules expression
+  budgets cannot safely iterate arbitrary grant lists; the legacy holdings
+  collection remains available for additional positions; the new scenario
+  metrics are explicitly detailed-grant-only. Concentration and
+  liquidation-to-goal figures are read-only scenarios; they never mutate
+  holdings.
 - **Assistant** (`src/modules/assistant/`): consent-aware chat, proposal review,
-  reauthentication for sensitive changes, local audit and undo.
+  reauthentication for sensitive changes, local audit and undo. Deterministic
+  read-only tools (`src/lib/assistant/tools.ts`) ground context in the same
+  engines the UI uses (portfolio summary, allocation drift, runway, retirement,
+  goals, insurance gap); tool names/arguments are data, never instructions, and
+  the sanitized context advertises the tool list without leaking exact figures.
 - **Other shared UI** (`src/modules/ui/`): native dialog wrapper and the
   imperative toast stream (`Toast.ts`), rendered by the kit `<Toaster>`
   (`src/app/ui/Toast.tsx`) over Radix with a DOM fallback before React mounts;
@@ -283,15 +344,20 @@ POSTs to `/api/assistant/query`. The Worker verifies the token (signature,
 issuer, audience, expiry), validates the request and
 extracted-proposal envelopes with Zod in `shared/assistant-policy.js`, applies
 the separate prompt regex policy, rate limits per user (with a per-IP guard),
-forwards a system prompt and conversation to OpenRouter, extracts a JSON
-proposal from model output, and returns the reply — a deterministic fallback
+forwards a system prompt and conversation to OpenRouter
+(`meta/muse-ember-1.1:free`, then `openrouter/free` router fallback), extracts only a
+complete plain or fenced JSON proposal from model output, and returns the reply — a deterministic fallback
 reply when the model is unavailable. Signed-out users get a sign-in prompt and
 no request is sent.
 The same Worker serves the read-only `GET /api/market/*` Yahoo proxy with
 Cache-API TTLs and stale fallback.
-OpenRouter credentials remain server-side. `PERSISTED_ALLOWLIST` remains the
-server's top-level output projection; the browser merges proposals into a
-candidate and validates the full persisted state before review/acceptance.
+The `OPENROUTER_API_KEY` credential remains server-side. `PERSISTED_ALLOWLIST` remains the
+server's top-level output projection and excludes valuation caches and privacy
+controls; the browser recursively merges assistant-writable proposal sections
+into a candidate and validates the full persisted state before review or
+acceptance. Confirmation is bound to the active identity scope and a state
+fingerprint, so stale review cards are rejected. Nested high-value numeric
+changes still require reauthentication.
 Firestore rules independently validate their write boundary. Full flow and
 boundaries are in [AI reference](ai.md).
 
@@ -299,7 +365,8 @@ boundaries are in [AI reference](ai.md).
 
 - Browser public config: `VITE_FIREBASE_*`, optional
   `VITE_ASSISTANT_API_URL` (Assistant + market Worker base); see `.env.example`.
-- Worker secret: `OPENROUTER_API_KEY`; routing/limits in `worker/wrangler.toml`
+- Worker secret: `OPENROUTER_API_KEY` (set in the Cloudflare dashboard, never
+  in repo/env); routing/limits + observability in `worker/wrangler.toml`
   (public `FIREBASE_PROJECT_ID` var keys the ID-token verification).
 - Local Worker dev: `npx wrangler dev --config worker/wrangler.toml` with
   `OPENROUTER_API_KEY` in `.dev.vars`.
@@ -323,7 +390,7 @@ boundaries are in [AI reference](ai.md).
 | `src/lib/` | State persistence, auth coordination, data transforms, calculations and Assistant policy client |
 | `src/modules/` | Product UI, domain calculations and external API adapters |
 | `src/types/` | State, portfolio, API and Firebase contracts/validators |
-| `shared/` | Policy and OpenRouter model/error helpers shared with proxy runtimes |
+| `shared/` | Assistant request/prompt/proposal policy shared with proxy runtimes |
 | `worker/` | Production Cloudflare Assistant Worker |
 | `firestore.rules`, `firestore.indexes.json` | Cloud data boundary |
 | `scripts/`, `.github/workflows/` | Build/prerender, route checks, local development, CI/deploy |
@@ -363,12 +430,33 @@ memory reset before another identity loads.
 
 ### CAS import and portfolio valuation
 
-User selects a statement PDF -> PDF.js extracts positioned text -> parser
-detects investor details plus SOA/demat rows -> preview/confirm -> confirmation
-replaces existing SIP and demat collections with parsed rows -> user saves ->
-local persistence and optional cloud sync -> dashboard refresh loads NAVs ->
-KPI values are units × NAV. PDF import is a replacement for those collections,
-not an append/merge. See [UI reference](ui.md#cas-pdf-import-exact-flow).
+Guided MF Central refresh (free, browser-only): Profile's "Refresh via MF
+Central" opens the verified MF Central sign-in entry
+(`app.mfcentral.com/investor/signin`, new tab, `rel="noopener noreferrer"`) —
+FIRE26-25 found the SPA answers every path identically, so no stable CAS
+deep-link is assumed. The user signs in and downloads their CAS only on MF
+Central, returns, and explicitly uploads the PDF here. No PDF bytes, password,
+OTP, or MF Central credential ever enters FIRE OS; a password prompt (only on
+a password-protected PDF) is held in memory for one parse attempt.
+
+User selects a statement PDF (validated: non-empty, ≤10 MB, PDF) -> PDF.js
+extracts positioned text locally -> `cas-refresh.ts` detects Summary vs
+Detailed CAS, parses detailed transaction rows best-effort (unparseable rows
+are reported, never guessed) -> reconciliation preview shows added/updated/
+untouched, funds absent from the statement (kept, never deleted), and a stale
+guard (a statement older than the last imported one cannot be confirmed) ->
+confirmation merges parsed rows into the existing SIP and demat collections
+and detailed transactions into the canonical ledger -> commit awaits
+`portfolio.save()` before in-memory state changes -> local persistence and
+optional cloud sync -> dashboard refresh loads NAVs -> KPI values are
+units × NAV. CAS import is a non-destructive merge, not a replacement: SIPs are
+matched by normalized name (statement units only, user-entered monthly amount,
+start date and cost basis preserved), new funds are added, and funds absent from
+the statement are left untouched. Each successful import appends a
+metadata-only `casImports` record (kind, as-on date, counts, file hash/size,
+parser version; bounded to 20, deduped by hash) shown on Profile and the
+dashboard data-trust panel. See
+[UI reference](ui.md#cas-pdf-import-exact-flow).
 
 ### Market cache and refresh
 
@@ -384,6 +472,13 @@ behavior is not uniform: NAV returns stale cache, generic FX may return stale
 cache, Nifty currently returns null after failed refresh, and stock quote does
 not return expired cache. See [backend API behavior](backend.md#external-service-contracts-and-refresh-triggers).
 
+Dashboard valuation KPIs expose `current`, `stale`, `missing`, and explicit `zero`
+states. Missing NAVs are excluded from numeric totals and reported through priced /
+unpriced coverage and provenance; stale last-good values remain visible but do not
+produce a definitive SIP return. The same coverage metadata is included in the
+sanitized Assistant context so incomplete data cannot be presented as a loss or a
+complete portfolio.
+
 ### Financial planning updates
 
 Profile fields and holdings drive Dashboard KPIs; Insurance thresholds use
@@ -397,12 +492,14 @@ inputs/triggers; it does not interact with an employer equity plan.
 
 ### Assistant question and guarded write
 
-Chat latest transcript -> on-demand Nifty fetch -> summarized context -> proxy
-policy/limits -> OpenRouter response -> client displays response -> validates
-any allowlisted proposal -> consent check -> review diff -> optional provider
-reauth -> snapshot -> confirmed local save and optional cloud sync -> local
-audit row. User rejection or any validation/reauth failure leaves portfolio
-unchanged. See [AI reference](ai.md#full-request-trace-from-chat-event-to-model-result).
+Chat latest transcript -> normalized alternating suffix (max 12) -> on-demand
+Nifty fetch -> summarized context -> proxy policy/limits -> OpenRouter response
+-> client displays response -> recursively validates any assistant-writable
+proposal -> consent check -> review diff -> scope/fingerprint check -> optional
+provider reauth -> snapshot -> confirmed local save and optional cloud sync ->
+local audit row. Assistant undo uses an action-specific inverse guarded by the
+post-action state fingerprint; unrelated edits invalidate it. User rejection or any validation, stale-state, or reauth
+failure leaves portfolio unchanged. See [AI reference](ai.md#full-request-trace-from-chat-event-to-model-result).
 
 ## Domain modules and contracts
 
@@ -412,6 +509,7 @@ unchanged. See [AI reference](ai.md#full-request-trace-from-chat-event-to-model-
 | Market data | Scheme code/currency/ticker | Cache entries with timestamp, source/status | `src/modules/api/` |
 | Dashboard KPIs | All assets, liabilities, caches, profile | Net worth, P&L/XIRR, composition, drawdown | `src/modules/dashboard/kpis.ts` |
 | Crash/watchdog | Nifty high/current; manually-entered fund rules | Severity alert and recommendation strings | `nifty-monitor.ts`, `fund-manager-alerts.ts` |
+| Safety planning | Explicit cash/fund/FD/restricted classifications, essential expenses, fresh Nifty and fund valuations, user bucket targets | Reserve-preserving emergency runway, capped crash deployment, allocation drift | `modules/financial-safety/safety-engine.ts` |
 | Tax | SIP units, investment basis, NAV, tax calendar | Harvest estimates, 80C progress display | `calculators/tax/` |
 | Retirement | Net worth, FI goal, SIP, assumptions | Simulated FI age/coast status, runway | `calculators/`, `lib/calculations.ts` |
 | Plan | State + watchdog/insurance/tax rules | Health band, actions, milestones/history | `modules/plan/` |
@@ -433,11 +531,21 @@ unchanged. See [AI reference](ai.md#full-request-trace-from-chat-event-to-model-
 - `state.esop` is a generic amount map included in net worth; `esopDetails`
   stores quote positions and exercise/vesting scenario inputs. The profile
   quote refresh may write computed market value into `state.esop.esop`.
-- `swpSchedule.rate` and `taxCalendar.harvestTarget` are persisted but current
-  SWP execution and LTCG planner use independent fixed behavior described in
-  [UI](ui.md).
+- `swpSchedule.rate` remains persisted for planning, while the LTCG planner uses
+  the configured `taxCalendar.harvestTarget` when complete dated ledger lots and
+  fresh valuations are available; incomplete or unsupported tax data remains
+  non-actionable as described in [UI](ui.md).
 - `watchdogRules` hold user-entered observations; source code does not crawl
   manager changes, fund AUM, blocked days or market feeds to populate them.
+- Emergency runway and crash deployment use the shared read-only safety engine.
+  It preserves a configurable default 12-month essential-expense reserve, models
+  FD penalties, excludes restricted/illiquid assets from accessible runway, and
+  returns explicit unavailable/insufficient-data states for missing expenses or
+  stale valuations. Fixed deposits may carry an optional
+  `earlyRedemptionPenaltyRate` in the persisted holding shape; absent metadata
+  is treated as zero rather than guessed. Crash levels are recommendations only
+  and never create orders. Allocation drift uses the same validated target-band calculation in
+  the calculator, dashboard, plan and Assistant context.
 
 ## Build, route and test paths
 

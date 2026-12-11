@@ -9,15 +9,15 @@ Deep Chat UI
  -> buildContextSummary(state, sendExact)
  -> POST { question, contextSummary, messages, sendExact }
  -> Cloudflare Worker (via VITE_ASSISTANT_API_URL, dev and production)
- -> shared shape/prompt policy -> OpenRouter Chat Completions
+ -> shared shape/prompt policy -> OpenRouter (meta/muse-ember-1.1:free, openrouter/free router fallback)
  <- { reply, proposedChanges? }
  -> display reply; validate proposal -> diff -> user confirmation
  -> optional re-authentication -> snapshot -> apply -> local/cloud persistence
- -> local-only audit record and undo snapshot
+ -> local-only audit record and action-specific undo record
 ```
 
 Primary sources are `src/modules/assistant/index.ts`, `src/lib/assistant/`,
-`shared/assistant-policy.js`, `shared/assistant-upstream.js`, `worker/src/index.ts`.
+`shared/assistant-policy.js`, `worker/src/index.ts`.
 
 ## Consent and user scope
 
@@ -29,8 +29,10 @@ processing; the Profile privacy notice and the assistant consent copy state this
 explicitly. Write access is
 explicitly toggled in the panel and can be revoked. When the authenticated user
 scope changes, pending proposals and attachments are cleared. Chat history is
-provided by Deep Chat in the browser and only the most recent 12 alternating
-messages are sent. Starter prompts submit through the same request handler.
+provided by Deep Chat in the browser; the client normalizes the longest valid
+user-starting, user-ending alternating suffix and sends at most 12 messages.
+Whitespace-only turns are removed and malformed/non-alternating prefixes are
+discarded. Starter prompts submit through the same request handler.
 
 The UI attempts a fresh Nifty fetch before each question. A successful result is
 stored locally without cloud sync; failure is non-fatal and uses the existing
@@ -48,6 +50,8 @@ the dashboard. It sends:
 - constant user label `User`, age band (20s/30s/40s/50s+), and tax slab;
 - bucketed FI target, net worth, annual expenses, and each asset category;
 - category holding counts;
+- valuation coverage percentage, unpriced holding count, and whether the
+  aggregate is complete or partial;
 - Nifty level, 52-week high, calculated drawdown, timestamp, source, status,
   age-in-minutes, and freshness when valid;
 - when `sendExact` is true: exact net worth, FI target, annual expenses,
@@ -99,28 +103,33 @@ the same Worker also serves the separate read-only `GET /api/market/*` proxy (se
 [backend](backend.md)). For the Assistant route, in order it verifies the
 `Authorization: Bearer` Firebase ID token (missing/invalid/expired => 401 with
 `{ error, code: 'unauthenticated' }`; no `FIREBASE_PROJECT_ID` configured => 500),
-rejects a missing `OPENROUTER_API_KEY` (500), enforces the
+enforces the
 100 KB body cap (413), parses JSON (400), validates message shape and prompt
 policy, then applies a Cloudflare rate limit of 20 requests per minute keyed per
 verified user, plus a per-IP guard as a second layer (binding failure => 503),
-before calling upstream with a 25s timeout. CORS allows configured
+before calling OpenRouter. CORS allows configured
 `ALLOWED_ORIGIN`, a comma-separated origin allowlist (entries are trimmed; `*`
 allows any origin), and the preflight now also admits the `Authorization` header.
 A request whose `Origin` is not in the list does not receive its own origin
 echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
-`fire-os-dd6d6.web.app`) and the local dev server. OpenRouter request uses
-`Authorization: Bearer ...`, `HTTP-Referer`,
-`X-OpenRouter-Title: FIRE OS`, selected model fallbacks, `max_tokens: 180`,
-non-streaming response. Any non-2xx or timed-out provider result degrades to
+`fire-os-dd6d6.web.app`) and the local dev server. Inference uses OpenRouter
+Chat Completions (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`,
+`messages` + `max_tokens: 2048`, 25s timeout) with the server-side
+`OPENROUTER_API_KEY` secret; a missing key returns 500 before any model call.
+Any model error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
 unavailable" reply; provider error detail never reaches the client. Other
 failures: malformed input 400/413; bad route 404.
 
-Request shape/prompt policy and upstream helpers live in
-`shared/assistant-policy.js` and `shared/assistant-upstream.js`, covered by
-`worker/test/`. Treat provider error detail and user questions as potentially
+Request shape/prompt policy live in `shared/assistant-policy.js`, covered by
+`worker/test/`. Treat model error detail and user questions as potentially
 sensitive operational data.
+
+The Worker response includes `fallback: true` when the provider cannot answer;
+the UI keeps the deterministic safety message and performs no
+proposal workflow. Models are fixed in code (`OPENROUTER_MODELS`); no paid
+model route is selected implicitly.
 
 ## Model output and proposal extraction
 
@@ -130,23 +139,24 @@ avoid PII/raw data, and only propose minimal top-level JSON when needed. It
 clarifies `exact.holdings.sip` means current SIP market value, while
 `exact.monthlySipContribution` is the monthly contribution.
 
-Model configuration defaults to `openrouter/free`, then configured free-model
-fallbacks, capped at OpenRouter's 3-model limit. Reply extraction reads first
-choice content (or compatible `content` field). Proposal extraction parses the
-first greedy `{...}` substring as a Zod-validated object envelope, then
-`PERSISTED_ALLOWLIST` projects allowed persisted top-level fields and removes
-runtime/underscore keys. Extraction does not establish semantic correctness;
+Models are fixed to `meta/muse-ember-1.1:free` first, then the
+`openrouter/free` router fallback. Reply extraction reads the first choice's
+message content. Proposal extraction accepts
+only a complete JSON object or complete fenced JSON response, then
+`PERSISTED_ALLOWLIST` projects allowed assistant-writable top-level portfolio
+and action fields and removes runtime/underscore keys, including valuation
+caches and privacy controls. Extraction does not establish semantic correctness;
 the browser applies the complete persisted-state schema to the merged candidate
 before review or acceptance. Firestore rules independently validate cloud writes.
 
 ## Proposal validation and user-mediated writes
 
 `applyAssistantProposal()` requires a non-empty plain object of ≤25 keys.
-Every key must be a `PERSISTED_STATE_KEYS` member and cannot start with `_` or
-be a runtime field. It one-level merges object sections into current state,
-strips runtime fields and checks the complete candidate with
-`isPersistedPortfolioData()`. On success it returns a field-level diff. Arrays
-are shown as section replacements; object section diffs are one level deep.
+Every key must be an assistant-writable persisted portfolio/action field and
+cannot start with `_` or be a runtime field. It recursively merges plain
+object sections into current state, strips runtime fields and checks the
+complete candidate with `isPersistedPortfolioData()`. On success it returns a
+recursive leaf-level diff. Arrays are shown as section replacements.
 
 If write consent is disabled, the proposal is not applied and the UI asks the
 user to enable writes. With consent, the user sees before/after fields and
@@ -156,14 +166,17 @@ least 10. Google users reauthenticate by popup; password users re-enter the
 password; guests must type `CONFIRM`. Unsupported provider types have no
 successful reauth path.
 
-On confirm the client revalidates against current state, records a pre-change
-snapshot, applies the proposal, and persists. Cloud save is a separate checkbox
+On confirm the client revalidates against current state and rejects a stale
+proposal if the active identity scope or state fingerprint changed since the
+review card was created. It then records a pre-change snapshot, applies the
+proposal, and persists. Cloud save is a separate checkbox
 enabled only for signed-in users. Failed cloud persistence reports that local
 change remains and offers undo. The audit stores at most 50 entries per scope,
 newest last; it includes timestamp, first 200 chars of triggering question,
 diff, decision, cloudSaved and notes. It is local-only and not synced. Undo
-restores the previous portfolio snapshot and persists it through the active
-portfolio repository.
+restores the action-specific pre-change state only when the active portfolio
+still matches the post-action fingerprint, then persists it through the active
+portfolio repository. Unrelated edits invalidate the assistant undo.
 
 ## Error behavior and operations
 
@@ -172,10 +185,10 @@ timeout copy, and other failures to connectivity copy. A 401 renders the
 sign-in message; a signed-out user (or a reload that has not yet restored the
 Firebase session) gets the same sign-in prompt and no request is sent. Provider
 failures now surface as the deterministic `fallback` reply, so remaining proxy
-errors indicate missing `OPENROUTER_API_KEY`, policy rejections, rate limiting,
+errors indicate policy rejections, rate limiting,
 or origin/CSP mismatch. Browser bundle must contain the intended
-`VITE_ASSISTANT_API_URL`; the API key must never be a `VITE_*` variable. Worker
-secret is set with Wrangler; see `docs/README.md`.
+`VITE_ASSISTANT_API_URL`. The `OPENROUTER_API_KEY` secret stays server-side;
+model errors are logged server-side via `console.warn`.
 
 Relevant checks: `npm run test:worker`, unit tests under
 `src/lib/assistant/`, and `e2e/assistant.spec.ts`. If changing a request,
@@ -201,9 +214,10 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    is scanned by regex prompt policy. Provider receives context serialized as
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
-5. Worker applies IP limiter then calls OpenRouter with configured model list,
-   referer/title metadata, `max_tokens:180`, `stream:false`, 25s timeout.
-6. Proxy extracts first response choice content, extracts proposal candidate
+5. Worker applies IP limiter then calls OpenRouter
+   (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`, `messages`,
+   `max_tokens:2048`, 25s timeout) with the server-side API key.
+6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
    response callback; `pendingProposal` is single-slot module memory. Request
@@ -219,12 +233,17 @@ explain plain language, use INR, not reveal/request PII, propose only minimal
 top-level JSON, and leave all mutations for explicit client approval. Production
 Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
-Shared upstream config defaults to `openrouter/free`, `qwen/qwen3.8-27b:free`,
-and `google/gemma-4-31b-it:free`. `OPENROUTER_FALLBACK_MODELS` comma-separated
-replaces defaults; whitespace/empty entries removed, deduplicated with default
-model first, and list capped at three. Upstream error parser extracts common
-JSON `error`, nested message, or top-level message fields; Worker bounds detail
-to 200 characters in the HTTP response.
+Inference is fixed to OpenRouter free models (`meta/muse-ember-1.1:free` first,
+then the `openrouter/free` router) with the server-side `OPENROUTER_API_KEY`
+secret. Each turn emits custom spans (`invoke_agent`
+wrapping a nested `chat` span, identity attributes on both, conversation id as
+an opaque hash of the uid) with traces at 100% sampling and **metadata only**
+— no message/system-instruction payloads are recorded
+(`[observability.traces]` + `[observability.agents]` in `worker/wrangler.toml`).
+(History: a Dec 2026 Workers AI stint was abandoned — llama-3.1-8b-instruct-fp8
+deprecated (5028), muse-ember via AI Gateway needed prepaid credits (2021),
+native llama-3.2-3b exhausted the 10k/day free neurons (4006); owner directed
+the OpenRouter free route.)
 
 ## Consent/storage implications
 
@@ -248,29 +267,29 @@ and are independent of the assistant audit.
 
 ## Proposal review subtleties
 
-Server proposal extraction uses greedy regex from first `{` through last `}` in
-reply; malformed/mixed JSON text yields no proposal. Server allowlist prevents
+Server proposal extraction accepts only a complete plain or fenced JSON object;
+malformed or prose-wrapped JSON yields no proposal. Server allowlist prevents
 unknown top-level output; nested payloads remain the browser's responsibility.
-Client constructs candidate from current state and one-level merges each plain
-object section; complete persisted-state validator then validates recursive
-known shapes. Extra unknown nested keys fail exact shape checks.
+Client constructs candidate from current state and recursively merges each
+plain-object section; complete persisted-state validator then validates
+recursive known shapes. Extra unknown nested keys fail exact shape checks.
 
 Client `classifyProposal()` treats top-level object updates in holdings key set
-as a full key set when detecting removals; because the actual candidate merge
-preserves existing keys for one-level object proposals, an omission in proposal
-is not a deletion in applied candidate. Proposals replacing arrays can trigger
-reauth if at least ten entries disappear. High-value threshold applies numeric
-properties inside object values, not arbitrary numeric arrays. Validation is
-rerun immediately before confirm to catch state changes since preview.
+as a full key set when detecting removals. Recursive candidate merging
+preserves omitted nested siblings, while explicit numeric changes at any
+nested path are checked for the high-value reauthentication threshold.
+Proposals replacing arrays can trigger reauth if at least ten entries
+disappear. Validation, scope, and state fingerprint are rerun immediately
+before confirm to catch identity or state changes since preview.
 
 Snapshot flow: commit records current state before apply, applies values in
-place, then `persistPortfolioState()`. Local save happens before awaited cloud
-sync. If cloud fails after local write, implementation retains state locally,
-records `save-failed`, and offers Undo. Undo uses previous validated snapshot,
-then repository save; cloud failure leaves local undo in place. The message
-“Undo last assistant change” can target most recent portfolio snapshot, while
-the snapshot stack can include other saves as well; it is not exclusively
-assistant-scoped.
+place, records an assistant-only inverse with the resulting state fingerprint,
+then `persistPortfolioState()`. The inverse is reserved before mutation; if
+session storage cannot accept it, the proposal is rejected without a state or
+persistence change. Local save happens before awaited cloud sync.
+If cloud fails after local write, implementation retains state locally, records
+`save-failed`, and offers Undo. Undo uses the matching assistant inverse only;
+an intervening edit causes a safe no-op.
 
 ## Failure matrix
 
@@ -280,8 +299,7 @@ assistant-scoped.
 | Browser request abort after configured timeout | “Request timed out” | no mutation |
 | Proxy validation / policy error | API error text and toast | no mutation |
 | Rate limiter unavailable/limit exceeded | 503/429 response | no mutation |
-| OpenRouter non-2xx | 502 with bounded provider detail | no mutation |
-| Worker upstream timeout | 504 | no mutation |
+| OpenRouter error/empty response | deterministic `fallback` reply (200) | no mutation |
 | No proposal extraction | reply only | no write workflow |
 | Invalid proposal | validation error/audit row | no mutation |
 | No write consent | review notice | proposal not applied |

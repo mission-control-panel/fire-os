@@ -9,17 +9,41 @@ permissions:
   contents: read
 
 jobs:
+  gitleaks:
+    name: Gitleaks secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository history
+        shell: bash
+        run: |
+          set +e
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            zricethezav/gitleaks:latest \
+            detect --source=/repo --no-banner --redact \
+            --report-format json --report-path=/repo/.gitleaks-report.json
+          status=$?
+          if [[ -s .gitleaks-report.json ]]; then
+            jq -r '.[] | "Finding: \(.RuleID) at \(.File):\(.StartLine)-\(.EndLine)"' .gitleaks-report.json
+          fi
+          rm -f .gitleaks-report.json
+          exit "$status"
+
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'

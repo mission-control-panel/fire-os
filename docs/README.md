@@ -5,7 +5,8 @@ product guidance here. Put release notes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Backlog
 
-- [TODO and brainstorm](../TODO.md)
+- [FIRE OS Trello board](https://trello.com/b/XWDn8Lm0/fire-os) — canonical task-management system of record.
+- [TODO and brainstorm](../TODO.md) — historical/product notes only; not an active queue.
 
 ## Technical references
 
@@ -47,7 +48,7 @@ VITE_FIREBASE_APP_ID=...
 VITE_ASSISTANT_API_URL=https://fire-os-assistant.fire-os.workers.dev
 ```
 
-Never put service-account credentials or OpenRouter secrets in `VITE_*`
+Never put service-account credentials or any server secret in `VITE_*`
 variables. `.env` is local and must not be committed.
 
 ## Runtime architecture
@@ -109,7 +110,9 @@ Browser -> POST /api/assistant/query -> Cloudflare Worker -> OpenRouter
 ```
 
 The production frontend uses `VITE_ASSISTANT_API_URL`. The Worker is configured
-by `worker/wrangler.toml` and requires the `OPENROUTER_API_KEY` secret:
+by `worker/wrangler.toml` and requires the `OPENROUTER_API_KEY` secret
+(set it in the Cloudflare dashboard — Workers & Pages → fire-os-assistant →
+Settings → Variables & Secrets — never in repo or chat):
 
 ```bash
 npx wrangler secret put OPENROUTER_API_KEY --config worker/wrangler.toml
@@ -134,7 +137,7 @@ limit), or server errors.
 | Mutual fund NAV | `api.mfapi.in` | Cached for four hours; scheme codes live in `src/lib/config.ts`. |
 | Nifty, FX and ESOP quotes | Yahoo Finance via the Cloudflare Worker (`/api/market/*`) | Cached; no proxy key ships to the browser; failures retain last known values where possible. |
 | Portfolio sync | Firebase Auth + Firestore | Owner-scoped rules and offline browser cache. |
-| Assistant | Cloudflare Worker + OpenRouter | Secret stays server-side. |
+| Assistant | Cloudflare Worker + OpenRouter free models | Key stays server-side. |
 
 API clients and fallback behavior live under `src/modules/api/` and
 `src/lib/assistant/`.
@@ -172,13 +175,21 @@ maintainer's personal identifiers appear in `src`, `worker`, `shared`,
 `firestore.rules` or `firebase.json`, excluding `presets/` and test files, so
 they cannot be re-introduced into this public repository.
 
+Hosted CI also runs the required `Gitleaks secret scan` check. This is a
+repository-protection check rather than a local npm script; a missing hosted
+context must remain a merge blocker until the owner reconciles CI and branch
+protection.
+
 The Playwright suite is the component-test harness for the React layer; there is
 no jsdom or Testing Library. It covers route resolution and the
 `#<id>.active` selector contract (`routing.spec.ts`), the sidebar, theme and
 focus behaviour (`shell.spec.ts`), per-route metadata and guest-mode boot at a
 deep URL (`meta-and-guards.spec.ts`), and the OKLCH tokens resolving in both
 colour schemes (`theme.spec.ts`), alongside the original `portfolio.spec.ts` and
-`assistant.spec.ts`.
+`assistant.spec.ts`. CI runs the guest suite with Firebase unset, then runs
+`auth.spec.ts` separately with configured Firebase variables; local runs with a
+private `.env` should use the same two modes rather than treating configured-auth
+failures as guest regressions.
 
 Note: hosting is still Firebase Hosting. The planned move to Cloudflare Workers
 has not happened yet; do not assume a Workers deploy path exists.
@@ -197,11 +208,9 @@ the script. A local Vite preview does not apply Firebase Hosting headers.
 
 ### Starting work
 
-1. Check existing AO sessions: `ao session ls --project fire-os`.
-2. If no suitable active worker exists, spawn one:
-   `ao spawn --project fire-os --name "<label>" --prompt "<clear task description>"`
-   — add `--agent <name>` or `--model <id>` as needed.
-3. Never claim a PR into the orchestrator session. If a PR needs continuation, assign or spawn a worker.
+1. Open the linked Trello card and verify its scope, dependencies, route, acceptance criteria and current claim/list. Do not start from a repository search or an untracked request.
+2. Record a unique, bounded claim on the card before changing its list to `In Progress`; release or renew the claim explicitly.
+3. Use GitHub for branches, commits, pull requests, code review and CI evidence. Do not automatically launch an agent from Trello, GitHub, webhooks or Actions.
 
 ### Common checks before committing
 
@@ -222,7 +231,7 @@ the script. A local Vite preview does not apply Firebase Hosting headers.
 2. Before opening a PR: ensure lint + format + build pass and unit tests pass.
 3. For e2e/Playwright changes: run `npm run test:e2e` on the branch first; selector contracts (`id`, `data-testid`) must not change.
 4. Push to a topic branch. The orchestrator will open the PR, or use the GitHub CLI if available.
-5. If a PR has no owning AO session, run `ao review trigger <session-id>` to start the native reviewer, then `ao review ls <session-id>` to inspect verdicts.
+5. Review invocation is owner-controlled. Do not trigger AO or any other reviewer from PR state automatically; if the owner explicitly invokes an AO review, inspect its verdict with the owner-provided session identifier. Otherwise record the independent-review gate as pending.
 
 ## Deployment
 
@@ -234,14 +243,31 @@ npx firebase-tools deploy --only hosting,firestore:rules,firestore:indexes
 Firebase Functions are not used. The Spark plan does not include Functions,
 and the production Assistant runs on the Cloudflare Worker.
 
+### Rollback runbook (manual, in this order)
+
+There is no automated rollback in CI; recovery is manual. Record the release
+SHA and the previousGood SHA before every deploy.
+
+1. **Hosting:** `npx firebase-tools hosting:rollback` (reverts to the previous
+   Hosting release), then hard-refresh and smoke-check `/` and `/dashboard`.
+2. **Firestore rules:** `git checkout <previousGood> -- firestore.rules firestore.indexes.json`,
+   run `npm run test:rules:emulator`, then
+   `npx firebase-tools deploy --only firestore:rules,firestore:indexes`.
+3. **Worker:** redeploy the previous Worker version:
+   `git checkout <previousGood> -- worker shared && npm run deploy:worker`,
+   then probe `/api/market/*` and the assistant endpoint.
+4. Verify: `npm run check` on the reverted tree, deployed-rules comparison
+   (FIRE26-23), and a signed-in write smoke test before announcing recovery.
+
 ## Troubleshooting
 
 - **Google auth blocked:** hard refresh, confirm Hosting CSP and COOP headers,
   then check Firebase authorized domains.
 - **Assistant cannot connect:** inspect the browser CSP, confirm the live
   bundle contains `VITE_ASSISTANT_API_URL`, and probe the Worker endpoint.
-- **Assistant returns provider errors:** verify the Worker secret and current
-  OpenRouter free-model availability.
+- **Assistant returns the fallback reply:** check Worker logs (`console.warn`
+  lines from the AI call), verify the `OPENROUTER_API_KEY` secret is set and
+  valid, and check OpenRouter free-model availability.
 - **Data appears missing:** verify the signed-in UID and active local-storage
   scope before changing Firestore data.
 - **Market data fails:** retain cached values or enter a manual value; public
