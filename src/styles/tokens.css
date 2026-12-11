@@ -1,19 +1,22 @@
 /* Base Tokens (Colors, Spacing, Typography) */
+/* Brand/semantic values mirror the OKLCH palette in tokens-oklch.css on
+   purpose: the production bundler may emit this file after tokens-oklch.css,
+   so identical values make the cascade order irrelevant. Keep in step. */
 :root {
   /* Brand colors */
-  --color-primary: #F59E0B;
-  --color-primary-dark: #D97706;
-  --color-primary-light: rgba(245, 158, 11, 0.1);
-  --color-secondary: #FBBF24;
-  --color-cta: #8B5CF6;
-  --color-cta-hover: #7C3AED;
-  --color-success: #10B981;
-  --color-success-light: rgba(16, 185, 129, 0.1);
-  --color-danger: #EF4444;
-  --color-danger-light: rgba(239, 68, 68, 0.1);
-  --color-warning: #F59E0B;
-  --color-warning-light: rgba(245, 158, 11, 0.1);
-  --color-gold: #FBBF24;
+  --color-primary: oklch(36.6% 0.146 264.6);
+  --color-primary-dark: oklch(30.5% 0.14 264.6);
+  --color-primary-light: rgb(30 64 175 / 0.1);
+  --color-secondary: oklch(54.6% 0.215 262.9);
+  --color-cta: oklch(52.7% 0.135 163.2);
+  --color-cta-hover: oklch(45% 0.12 163.2);
+  --color-success: oklch(52.7% 0.135 163.2);
+  --color-success-light: rgb(4 120 87 / 0.1);
+  --color-danger: oklch(55.3% 0.215 27.3);
+  --color-danger-light: rgb(220 38 38 / 0.1);
+  --color-warning: oklch(76.9% 0.188 70.08);
+  --color-warning-light: rgb(245 158 11 / 0.1);
+  --color-gold: oklch(76.9% 0.188 70.08);
   
   /* Grays */
   --gray-50: #f8f9fa;
@@ -56,86 +59,77 @@
   --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
 }
 
-/* Light Theme (Default) */
+/* Light Theme (Default) — values mirror tokens-oklch.css light block. */
 :root {
-  --bg-primary: #f5f5f5;
-  --bg-secondary: #ffffff;
-  --bg-tertiary: #f8f9fa;
-  --bg-overlay: rgba(0, 0, 0, 0.5);
-  
-  --text-primary: #333333;
-  --text-secondary: #666666;
-  --text-tertiary: #888888;
-  --text-inverse: #ffffff;
-  
-  --border-primary: #dddddd;
-  --border-secondary: #e9ecef;
-  
-  --accent: var(--color-primary);
-  --accent-hover: var(--color-primary-dark);
-  
-  --card-bg: #ffffff;
-  --card-border: #e9ecef;
-  
-  --nav-bg: #ffffff;
-  --nav-border: #dddddd;
-  
-  --input-bg: #ffffff;
-  --input-border: #dddddd;
-  --input-text: #333333;
-  
-  --status-good-bg: #d4edda;
-  --status-good-text: #155724;
-  --status-bad-bg: #f8d7da;
-  --status-bad-text: #721c24;
-  --status-warn-bg: #fff3cd;
-  --status-warn-text: #856404;
-  
-  --chart-grid: #e0e0e0;
-  --chart-text: #666666;
-  
-  --row-hover: rgba(0, 0, 0, 0.02);
+  --bg-primary: oklch(96.9% 0.004 264.5);
+  --bg-secondary: oklch(100% 0 0);
+  --bg-tertiary: oklch(93.5% 0.006 264.5);
+  --bg-overlay: rgb(15 23 42 / 0.55);
+
+  --text-primary: oklch(20.5% 0.03 264.4);
+  --text-secondary: oklch(52.4% 0.031 261.3);
+  --text-tertiary: oklch(52.4% 0.031 261.3);
+  --text-inverse: oklch(100% 0 0);
+
+  --border-primary: oklch(87.2% 0.007 264.5);
+  --border-secondary: oklch(87.2% 0.007 264.5);
+
+  --accent: oklch(36.6% 0.146 264.6);
+  --accent-hover: oklch(30.5% 0.14 264.6);
+
+  --card-bg: oklch(100% 0 0);
+  --card-border: oklch(87.2% 0.007 264.5);
+
+  --nav-bg: oklch(100% 0 0);
+  --nav-border: oklch(87.2% 0.007 264.5);
+
+  --input-bg: oklch(100% 0 0);
+  --input-border: oklch(87.2% 0.007 264.5);
+  --input-text: oklch(20.5% 0.03 264.4);
+
+  --status-good-bg: rgb(4 120 87 / 0.12);
+  --status-good-text: oklch(52.7% 0.135 163.2);
+  --status-bad-bg: rgb(220 38 38 / 0.1);
+  --status-bad-text: oklch(55.3% 0.215 27.3);
+  --status-warn-bg: rgb(245 158 11 / 0.14);
+  --status-warn-text: oklch(45% 0.12 70);
+
+  --chart-grid: oklch(87.2% 0.007 264.5);
+  --chart-text: oklch(52.4% 0.031 261.3);
+
+  --row-hover: rgb(15 23 42 / 0.04);
 }
 
 /* Dark Theme */
 html[data-theme="dark"] {
-  --bg-primary: #0F172A; /* Deep Slate */
-  --bg-secondary: #1E293B;
-  --bg-tertiary: #334155;
-  --bg-overlay: rgba(15, 23, 42, 0.85);
-  
-  --text-primary: #F8FAFC;
-  --text-secondary: #CBD5E1;
-  --text-tertiary: #94A3B8;
-  --text-inverse: #0F172A;
-  
-  --border-primary: #334155;
-  --border-secondary: #475569;
-  
-  --accent: var(--color-primary);
-  --accent-hover: var(--color-primary-dark);
-  
-  --card-bg: #1E293B;
-  --card-border: #334155;
-  
-  --nav-bg: rgba(15, 23, 42, 0.97);
-  --nav-border: #334155;
-  
-  --input-bg: #0F172A;
-  --input-border: #475569;
-  --input-text: #F8FAFC;
-  
-  --status-good-bg: rgba(16, 185, 129, 0.15);
-  --status-good-text: #34D399;
-  --status-bad-bg: rgba(239, 68, 68, 0.15);
-  --status-bad-text: #F87171;
-  --status-warn-bg: rgba(245, 158, 11, 0.15);
-  --status-warn-text: #FBBF24;
-  
-  --chart-grid: #334155;
-  --chart-text: #CBD5E1;
-  
-  --row-hover: rgba(255, 255, 255, 0.05);
+  --bg-primary: oklch(20.5% 0.03 264.4);
+  --bg-secondary: oklch(27.6% 0.04 262.9);
+  --bg-tertiary: oklch(32.6% 0.04 262.9);
+  --bg-overlay: rgb(2 6 23 / 0.72);
+  --text-primary: oklch(98% 0.003 264.5);
+  --text-secondary: oklch(71.4% 0.04 261.3);
+  --text-tertiary: oklch(71.4% 0.04 261.3);
+  --text-inverse: oklch(15.3% 0.03 264.4);
+  --border-primary: oklch(37.2% 0.04 262.9);
+  --border-secondary: oklch(37.2% 0.04 262.9);
+  --accent: oklch(70.2% 0.148 258.4);
+  --accent-hover: oklch(78.4% 0.115 257.5);
+  --card-bg: oklch(27.6% 0.04 262.9);
+  --card-border: oklch(37.2% 0.04 262.9);
+  --nav-bg: oklch(27.6% 0.04 262.9);
+  --nav-border: oklch(37.2% 0.04 262.9);
+  --input-bg: oklch(27.6% 0.04 262.9);
+  --input-border: oklch(37.2% 0.04 262.9);
+  --input-text: oklch(98% 0.003 264.5);
+  --status-good-bg: rgb(5 150 105 / 0.18);
+  --status-good-text: oklch(63.9% 0.135 163.2);
+  --status-bad-bg: rgb(248 113 113 / 0.16);
+  --status-bad-text: oklch(72.4% 0.176 24.6);
+  --status-warn-bg: rgb(245 158 11 / 0.16);
+  --status-warn-text: oklch(79.1% 0.159 82.7);
+  --chart-grid: oklch(37.2% 0.04 262.9);
+  --chart-text: oklch(71.4% 0.04 261.3);
+  --row-hover: rgb(248 250 252 / 0.06);
   
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
@@ -152,43 +146,34 @@ html[data-theme="dark"] {
    two in step when the palette changes. */
 @media (prefers-color-scheme: dark) {
   html:not([data-theme='light']) {
-    --bg-primary: #0F172A; /* Deep Slate */
-    --bg-secondary: #1E293B;
-    --bg-tertiary: #334155;
-    --bg-overlay: rgba(15, 23, 42, 0.85);
-    
-    --text-primary: #F8FAFC;
-    --text-secondary: #CBD5E1;
-    --text-tertiary: #94A3B8;
-    --text-inverse: #0F172A;
-    
-    --border-primary: #334155;
-    --border-secondary: #475569;
-    
-    --accent: var(--color-primary);
-    --accent-hover: var(--color-primary-dark);
-    
-    --card-bg: #1E293B;
-    --card-border: #334155;
-    
-    --nav-bg: rgba(15, 23, 42, 0.97);
-    --nav-border: #334155;
-    
-    --input-bg: #0F172A;
-    --input-border: #475569;
-    --input-text: #F8FAFC;
-    
-    --status-good-bg: rgba(16, 185, 129, 0.15);
-    --status-good-text: #34D399;
-    --status-bad-bg: rgba(239, 68, 68, 0.15);
-    --status-bad-text: #F87171;
-    --status-warn-bg: rgba(245, 158, 11, 0.15);
-    --status-warn-text: #FBBF24;
-    
-    --chart-grid: #334155;
-    --chart-text: #CBD5E1;
-    
-    --row-hover: rgba(255, 255, 255, 0.05);
+  --bg-primary: oklch(20.5% 0.03 264.4);
+  --bg-secondary: oklch(27.6% 0.04 262.9);
+  --bg-tertiary: oklch(32.6% 0.04 262.9);
+  --bg-overlay: rgb(2 6 23 / 0.72);
+  --text-primary: oklch(98% 0.003 264.5);
+  --text-secondary: oklch(71.4% 0.04 261.3);
+  --text-tertiary: oklch(71.4% 0.04 261.3);
+  --text-inverse: oklch(15.3% 0.03 264.4);
+  --border-primary: oklch(37.2% 0.04 262.9);
+  --border-secondary: oklch(37.2% 0.04 262.9);
+  --accent: oklch(70.2% 0.148 258.4);
+  --accent-hover: oklch(78.4% 0.115 257.5);
+  --card-bg: oklch(27.6% 0.04 262.9);
+  --card-border: oklch(37.2% 0.04 262.9);
+  --nav-bg: oklch(27.6% 0.04 262.9);
+  --nav-border: oklch(37.2% 0.04 262.9);
+  --input-bg: oklch(27.6% 0.04 262.9);
+  --input-border: oklch(37.2% 0.04 262.9);
+  --input-text: oklch(98% 0.003 264.5);
+  --status-good-bg: rgb(5 150 105 / 0.18);
+  --status-good-text: oklch(63.9% 0.135 163.2);
+  --status-bad-bg: rgb(248 113 113 / 0.16);
+  --status-bad-text: oklch(72.4% 0.176 24.6);
+  --status-warn-bg: rgb(245 158 11 / 0.16);
+  --status-warn-text: oklch(79.1% 0.159 82.7);
+  --chart-grid: oklch(37.2% 0.04 262.9);
+  --chart-text: oklch(71.4% 0.04 261.3);
+  --row-hover: rgb(248 250 252 / 0.06);
     
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
     --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
