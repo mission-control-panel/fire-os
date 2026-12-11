@@ -362,6 +362,15 @@ describe('Assistant Worker', () => {
     expect(body.fallback).toBe(true);
     expect(body.reply).toContain('temporarily unavailable');
     expect(JSON.stringify(body)).not.toContain('provider unavailable');
+
+    const diagResponse = await worker.fetch(queryRequest({}, { 'x-fireos-diagnostic': '1' }), {
+      ...env,
+      AI: { run: aiRun },
+    });
+    expect(await diagResponse.json()).toMatchObject({
+      fallback: true,
+      detail: 'provider unavailable',
+    });
   });
 
   it('degrades to a deterministic fallback reply when the provider times out', async () => {

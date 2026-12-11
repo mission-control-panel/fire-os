@@ -455,7 +455,7 @@ export default {
           }
         });
         const reply = (typeof result.response === 'string' && result.response) || result.choices?.[0]?.message?.content || '';
-        if (!reply) throw new Error('empty Workers AI response');
+        if (!reply) throw new Error(`empty Workers AI response (result keys: ${Object.keys(result).join(',')})`);
         const proposedChanges = extractProposedChanges(reply);
         return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
       } catch (error) {
@@ -463,7 +463,11 @@ export default {
         invokeSpan.recordException(error);
         invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
         console.warn(`Workers AI unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
-        return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
+        // TEMPORARY diagnostic (remove once root cause is fixed): opt-in via header.
+        const detail = request.headers.get('x-fireos-diagnostic') === '1'
+          ? { detail: error instanceof Error ? error.message : String(error) }
+          : {};
+        return json({ reply: FALLBACK_REPLY, fallback: true, ...detail }, 200, request, env);
       }
     });
   },
