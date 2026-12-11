@@ -22,3 +22,11 @@ namespace_id = "4029617281"
   [ratelimits.simple]
   limit = 20
   period = 60
+
+# Agent tracing: 100% sampling, metadata only (no message/tool payloads stored).
+[observability.traces]
+enabled = true
+head_sampling_rate = 1
+
+[observability.agents]
+enabled = true

@@ -167,7 +167,9 @@ prices, mutate the portfolio or imply a recommendation or trade.
 ## Assistant endpoint
 
 Production Worker is configured in `worker/wrangler.toml`; AI binding is `AI`
-(Workers AI, no API-key secret), rate limiter binding is `ASSISTANT_RATE_LIMITER`. The
+(Workers AI, no API-key secret), rate limiter binding is `ASSISTANT_RATE_LIMITER`,
+and `[observability.traces]` (enabled, `head_sampling_rate = 1`) plus
+`[observability.agents]` (enabled) turn on metadata-only agent tracing. The
 endpoint accepts OPTIONS and `POST /api/assistant/query`. Authentication comes
 first: the browser sends a Firebase ID token as `Authorization: Bearer`, and
 the Worker verifies it before any other work — RS256 signature against Google's

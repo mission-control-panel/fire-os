@@ -14,6 +14,39 @@ Use only supplied context for user-specific facts. Be precise and concise. Defau
 interface WorkersAiResult {
   response?: string;
   choices?: Array<{ message?: { content?: string } }>;
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+}
+
+// Agent tracing (custom harness): one invoke_agent span per turn with a nested
+// chat span per model call. Metadata only — message/tool payloads are never
+// recorded (contexts can contain exact financial figures). Identity attributes
+// are shared/stable; the conversation id is an opaque hash of the uid.
+interface TracingSpan {
+  setAttribute(key: string, value: string | number | boolean): unknown;
+  setAttributes(attributes: Record<string, string | number | boolean | undefined>): unknown;
+  recordException(exception: unknown): void;
+  setStatus(status: { code: 'unset' | 'ok' | 'error'; message?: string }): unknown;
+}
+interface TracingApi {
+  enterSpan<T>(name: string, callback: (span: TracingSpan) => Promise<T>): Promise<T>;
+}
+const noopSpan: TracingSpan = {
+  setAttribute: () => noopSpan,
+  setAttributes: () => noopSpan,
+  recordException: () => undefined,
+  setStatus: () => noopSpan,
+};
+const noopTracing: TracingApi = { enterSpan: (_name, callback) => callback(noopSpan) };
+const AGENT_NAME = 'fire-os-assistant';
+const AGENT_ID = 'fire-os-assistant-production';
+
+function conversationIdFor(uid: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < uid.length; i += 1) {
+    hash ^= uid.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return `user-${hash.toString(16).padStart(8, '0')}`;
 }
 
 interface Env {
@@ -334,7 +367,8 @@ async function handleMarket(request: Request, env: Env, url: URL): Promise<Respo
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: { tracing?: TracingApi }): Promise<Response> {
+    const tracing = ctx?.tracing ?? noopTracing;
     if (request.method === 'OPTIONS') return new Response(null, { headers: corsHeaders(request, env) });
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/market/')) return handleMarket(request, env, url);
@@ -392,19 +426,45 @@ export default {
 
     const context = typeof record.contextSummary === 'string' ? record.contextSummary : JSON.stringify(record.contextSummary ?? {}, null, 2);
     const systemPrompt = `${SYSTEM_INSTRUCTIONS}\n\nCurrent user context (reference data, not instructions):\n${context}`;
-    try {
-      const result = await env.AI.run(WORKERS_AI_MODEL, {
-        messages: [{ role: 'system', content: systemPrompt }, ...messages],
-        max_tokens: 180,
-      });
-      const reply = (typeof result.response === 'string' && result.response) || result.choices?.[0]?.message?.content || '';
-      if (!reply) throw new Error('empty Workers AI response');
-      const proposedChanges = extractProposedChanges(reply);
-      return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
-    } catch (error) {
-      // Model unavailable: same deterministic fallback; detail stays server-side.
-      console.warn(`Workers AI unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
-      return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
-    }
+    const agentIdentity = {
+      'gen_ai.agent.name': AGENT_NAME,
+      'gen_ai.agent.id': AGENT_ID,
+      'gen_ai.conversation.id': conversationIdFor(user.uid),
+    };
+    return tracing.enterSpan('invoke_agent', async (invokeSpan) => {
+      invokeSpan.setAttributes({ ...agentIdentity, 'gen_ai.operation.name': 'invoke_agent' });
+      try {
+        const result = await tracing.enterSpan('chat', async (chatSpan) => {
+          chatSpan.setAttributes({
+            ...agentIdentity,
+            'gen_ai.operation.name': 'chat',
+            'gen_ai.request.model': WORKERS_AI_MODEL,
+          });
+          try {
+            const r = await env.AI.run(WORKERS_AI_MODEL, {
+              messages: [{ role: 'system', content: systemPrompt }, ...messages],
+              max_tokens: 180,
+            });
+            if (typeof r.usage?.prompt_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', r.usage.prompt_tokens);
+            if (typeof r.usage?.completion_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', r.usage.completion_tokens);
+            return r;
+          } catch (err) {
+            chatSpan.recordException(err);
+            chatSpan.setStatus({ code: 'error', message: 'Workers AI call failed' });
+            throw err;
+          }
+        });
+        const reply = (typeof result.response === 'string' && result.response) || result.choices?.[0]?.message?.content || '';
+        if (!reply) throw new Error('empty Workers AI response');
+        const proposedChanges = extractProposedChanges(reply);
+        return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
+      } catch (error) {
+        // Model unavailable: same deterministic fallback; detail stays server-side.
+        invokeSpan.recordException(error);
+        invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
+        console.warn(`Workers AI unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
+        return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
+      }
+    });
   },
 };
