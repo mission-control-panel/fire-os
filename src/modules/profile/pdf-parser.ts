@@ -142,11 +142,16 @@ function parseTableSection(
   return holdings;
 }
 
-async function extractItems(arrayBuffer: ArrayBuffer, pdfjsLib: any): Promise<PDFTextItem[]> {
+export class CasPasswordRequiredError extends Error {
+  constructor() { super('This CAS PDF is password-protected.'); this.name = 'CasPasswordRequiredError'; }
+}
+
+async function extractItems(arrayBuffer: ArrayBuffer, pdfjsLib: any, password?: string): Promise<PDFTextItem[]> {
   let pdf;
   try {
-    pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-  } catch (err) {
+    pdf = await pdfjsLib.getDocument(password ? { data: arrayBuffer, password } : { data: arrayBuffer }).promise;
+  } catch (err: any) {
+    if (err?.name === 'PasswordException' || /password/i.test(err?.message ?? '')) throw new CasPasswordRequiredError();
     throw new Error(`Failed to load PDF: ${err instanceof Error ? err.message : 'Unknown error'}`);
   }
   const items: PDFTextItem[] = [];
@@ -251,7 +256,13 @@ function parseCASStructured(items: PDFTextItem[]): CASParseResult {
   return { asOnDate, investor: { pan, name, email, mobile }, holdings: filteredHoldings };
 }
 
-export async function parseCASPDF(file: File): Promise<CASParseResult> {
+/** Pure summary-CAS parse over already-extracted positioned text (testable, browser-free). */
+export function parseCASItems(items: PDFTextItem[]): CASParseResult {
+  return parseCASStructured(items);
+}
+
+/** Extract positioned text items (and raw bytes) from a CAS PDF file. */
+export async function extractCASItems(file: File, password?: string): Promise<{ items: PDFTextItem[]; arrayBuffer: ArrayBuffer }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = async e => {
@@ -259,8 +270,8 @@ export async function parseCASPDF(file: File): Promise<CASParseResult> {
         const arrayBuffer = e.target?.result as ArrayBuffer;
         if (!arrayBuffer) { reject(new Error('Invalid file')); return; }
         const run = async () => {
-          const items = await extractItems(arrayBuffer, (window as any).pdfjsLib);
-          resolve(parseCASStructured(items));
+          const items = await extractItems(arrayBuffer, (window as any).pdfjsLib, password);
+          resolve({ items, arrayBuffer });
         };
         if (!(window as any).pdfjsLib) {
           const script = document.createElement('script');
@@ -281,4 +292,9 @@ export async function parseCASPDF(file: File): Promise<CASParseResult> {
     };
     reader.readAsArrayBuffer(file);
   });
+}
+
+export async function parseCASPDF(file: File, password?: string): Promise<CASParseResult> {
+  const { items } = await extractCASItems(file, password);
+  return parseCASStructured(items);
 }

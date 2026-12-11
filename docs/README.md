@@ -48,7 +48,7 @@ VITE_FIREBASE_APP_ID=...
 VITE_ASSISTANT_API_URL=https://fire-os-assistant.fire-os.workers.dev
 ```
 
-Never put service-account credentials or OpenRouter secrets in `VITE_*`
+Never put service-account credentials or any server secret in `VITE_*`
 variables. `.env` is local and must not be committed.
 
 ## Runtime architecture
@@ -110,7 +110,9 @@ Browser -> POST /api/assistant/query -> Cloudflare Worker -> OpenRouter
 ```
 
 The production frontend uses `VITE_ASSISTANT_API_URL`. The Worker is configured
-by `worker/wrangler.toml` and requires the `OPENROUTER_API_KEY` secret:
+by `worker/wrangler.toml` and requires the `OPENROUTER_API_KEY` secret
+(set it in the Cloudflare dashboard — Workers & Pages → fire-os-assistant →
+Settings → Variables & Secrets — never in repo or chat):
 
 ```bash
 npx wrangler secret put OPENROUTER_API_KEY --config worker/wrangler.toml
@@ -135,7 +137,7 @@ limit), or server errors.
 | Mutual fund NAV | `api.mfapi.in` | Cached for four hours; scheme codes live in `src/lib/config.ts`. |
 | Nifty, FX and ESOP quotes | Yahoo Finance via the Cloudflare Worker (`/api/market/*`) | Cached; no proxy key ships to the browser; failures retain last known values where possible. |
 | Portfolio sync | Firebase Auth + Firestore | Owner-scoped rules and offline browser cache. |
-| Assistant | Cloudflare Worker + OpenRouter | Secret stays server-side. |
+| Assistant | Cloudflare Worker + OpenRouter free models | Key stays server-side. |
 
 API clients and fallback behavior live under `src/modules/api/` and
 `src/lib/assistant/`.
@@ -241,14 +243,31 @@ npx firebase-tools deploy --only hosting,firestore:rules,firestore:indexes
 Firebase Functions are not used. The Spark plan does not include Functions,
 and the production Assistant runs on the Cloudflare Worker.
 
+### Rollback runbook (manual, in this order)
+
+There is no automated rollback in CI; recovery is manual. Record the release
+SHA and the previousGood SHA before every deploy.
+
+1. **Hosting:** `npx firebase-tools hosting:rollback` (reverts to the previous
+   Hosting release), then hard-refresh and smoke-check `/` and `/dashboard`.
+2. **Firestore rules:** `git checkout <previousGood> -- firestore.rules firestore.indexes.json`,
+   run `npm run test:rules:emulator`, then
+   `npx firebase-tools deploy --only firestore:rules,firestore:indexes`.
+3. **Worker:** redeploy the previous Worker version:
+   `git checkout <previousGood> -- worker shared && npm run deploy:worker`,
+   then probe `/api/market/*` and the assistant endpoint.
+4. Verify: `npm run check` on the reverted tree, deployed-rules comparison
+   (FIRE26-23), and a signed-in write smoke test before announcing recovery.
+
 ## Troubleshooting
 
 - **Google auth blocked:** hard refresh, confirm Hosting CSP and COOP headers,
   then check Firebase authorized domains.
 - **Assistant cannot connect:** inspect the browser CSP, confirm the live
   bundle contains `VITE_ASSISTANT_API_URL`, and probe the Worker endpoint.
-- **Assistant returns provider errors:** verify the Worker secret and current
-  OpenRouter free-model availability.
+- **Assistant returns the fallback reply:** check Worker logs (`console.warn`
+  lines from the AI call), verify the `OPENROUTER_API_KEY` secret is set and
+  valid, and check OpenRouter free-model availability.
 - **Data appears missing:** verify the signed-in UID and active local-storage
   scope before changing Firestore data.
 - **Market data fails:** retain cached values or enter a manual value; public

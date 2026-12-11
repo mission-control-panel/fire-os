@@ -38,8 +38,7 @@ export function checkNewMilestones(state: FireOSState): Record<string, string> {
 
 export function renderMilestones(state: FireOSState): string {
   const currentNW = totalNetWorth(state).netWorth;
-  const fiTarget = state.profile.fiTarget;
-  
+
   const allMilestones = [...NET_WORTH_MILESTONES];
   const effectiveFiTarget = state.profile.fiTarget ?? 0;
   if (effectiveFiTarget > 0 && !allMilestones.find(m => m.threshold === effectiveFiTarget)) {

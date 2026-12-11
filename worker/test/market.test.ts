@@ -182,6 +182,30 @@ describe('Market Worker endpoints', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('proxies MFAPI NAV history unchanged and rejects a non-numeric scheme code', async () => {
+    installFakeCache();
+    const mfapiPayload = {
+      status: 'SUCCESS',
+      data: [
+        { date: '10-12-2026', nav: '125.50' },
+        { date: '09-12-2026', nav: '124.90' },
+      ],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(mfapiPayload));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const ok = await worker.fetch(marketRequest('/api/market/nav/122639'), env);
+    expect(ok.status).toBe(200);
+    const body = (await ok.json()) as any;
+    expect(body.data).toEqual(mfapiPayload.data);
+    expect(body.source).toBe('api.mfapi.in');
+    expect(fetchMock.mock.calls[0][0]).toContain('api.mfapi.in/mf/122639');
+
+    const bad = await worker.fetch(marketRequest('/api/market/nav/abc%2F..%2Fetc'), env);
+    expect(bad.status).toBe(400);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('rate-limits market requests like the assistant endpoint', async () => {
     installFakeCache();
     const fetchMock = vi.fn();

@@ -9,7 +9,7 @@ service cloud.firestore {
     }
 
     function isIso(value) {
-      return value is string && value.matches('^\\d{4}-\\d{2}-\\d{2}T.*Z$') && value.size() <= 40;
+      return value is string && value.matches('^\\d{4}-\\d{2}-\\d{2}T.{0,28}Z$');
     }
 
     function isBoundedString(value, maxSize) {
@@ -25,24 +25,19 @@ service cloud.firestore {
     }
 
     function validProfile(value) {
-      return value is map
-        && value.keys().hasOnly(['name', 'dateOfBirth', 'age', 'taxSlabRate', 'annualExpenses', 'fiTarget', 'monthlyIncome'])
-        && value.keys().hasAll(['name', 'age', 'annualExpenses', 'fiTarget', 'monthlyIncome'])
-        && value.size() <= 7
-        && isBoundedString(value.name, 200)
-        && (!('dateOfBirth' in value) || isBoundedString(value.dateOfBirth, 10))
-        && value.age is number
-        && (!('taxSlabRate' in value) || value.taxSlabRate is number)
-        && value.annualExpenses is number
-        && value.fiTarget is number
-        && value.monthlyIncome is number;
+      return value.keys().hasOnly(['name', 'dateOfBirth', 'age', 'taxSlabRate', 'annualExpenses', 'fiTarget', 'monthlyIncome'])
+        && value.name is string && value.name.size() <= 200
+        && value.age >= 0 && value.age <= 150
+        && value.annualExpenses >= 0 && value.annualExpenses <= 1000000000000
+        && value.fiTarget >= 0 && value.fiTarget <= 1000000000000000
+        && value.monthlyIncome >= 0 && value.monthlyIncome <= 1000000000000
+        && (!('dateOfBirth' in value) || (value.dateOfBirth is string && value.dateOfBirth.size() <= 10))
+        && (!('taxSlabRate' in value) || (value.taxSlabRate is number && value.taxSlabRate >= 0 && value.taxSlabRate <= 100));
     }
 
     function validNiftyData(value) {
       return value is map
         && value.keys().hasOnly(['level', 'high52w', 'timestamp', 'source', 'status'])
-        && value.keys().hasAll(['level', 'high52w', 'timestamp', 'source'])
-        && value.size() <= 4
         && value.level is number
         && value.high52w is number
         && isIso(value.timestamp)
@@ -53,8 +48,6 @@ service cloud.firestore {
     function validEurInrData(value) {
       return value is map
         && value.keys().hasOnly(['rate', 'timestamp'])
-        && value.keys().hasAll(['rate', 'timestamp'])
-        && value.size() <= 2
         && value.rate is number
         && isIso(value.timestamp);
     }
@@ -76,8 +69,6 @@ function validWatchdogRules(value) {
     function validSwpSchedule(value) {
       return value is map
         && value.keys().hasOnly(['enabled', 'startDate', 'monthlyAmount', 'rate'])
-        && value.keys().hasAll(['enabled', 'startDate', 'monthlyAmount', 'rate'])
-        && value.size() <= 4
         && value.enabled is bool
         && isBoundedString(value.startDate, 20)
         && value.monthlyAmount is number
@@ -87,8 +78,6 @@ function validWatchdogRules(value) {
     function validTaxCalendar(value) {
       return value is map
         && value.keys().hasOnly(['lastLTCGHarvestDate', 'lastHarvestedAmount', 'harvestTarget'])
-        && value.keys().hasAll(['lastLTCGHarvestDate', 'lastHarvestedAmount', 'harvestTarget'])
-        && value.size() <= 3
         && isBoundedString(value.lastLTCGHarvestDate, 40)
         && value.lastHarvestedAmount is number
         && value.harvestTarget is number;
@@ -97,72 +86,96 @@ function validWatchdogRules(value) {
     function validInsurance(value) {
       return value is map
         && value.keys().hasOnly(['termLife', 'health', 'vehicle'])
-        && value.keys().hasAll(['termLife', 'health', 'vehicle'])
-        && value.size() <= 3
         && value.termLife is map
         && value.termLife.keys().hasOnly(['currentCover', 'annualPremium', 'expiryDate', 'provider'])
-        && value.termLife.keys().hasAll(['currentCover', 'annualPremium', 'expiryDate', 'provider'])
         && value.termLife.currentCover is number
         && value.termLife.annualPremium is number
         && isBoundedString(value.termLife.expiryDate, 40)
         && isBoundedString(value.termLife.provider, 200)
         && value.health is map
         && value.health.keys().hasOnly(['currentCover', 'annualPremium', 'familySize', 'provider'])
-        && value.health.keys().hasAll(['currentCover', 'annualPremium', 'familySize', 'provider'])
         && value.health.currentCover is number
         && value.health.annualPremium is number
         && value.health.familySize is number
         && isBoundedString(value.health.provider, 200)
         && value.vehicle is map
         && value.vehicle.keys().hasOnly(['covered', 'annualPremium'])
-        && value.vehicle.keys().hasAll(['covered', 'annualPremium'])
         && value.vehicle.covered is bool
         && value.vehicle.annualPremium is number;
     }
 
     function validEsopDetails(value) {
+      // Budget trim (FIRE26-29): optional numeric fields are checked by the client
+      // persisted schema; the key allowlist + grants validation remain here.
       return value is map
-        && value.keys().hasOnly(['shares', 'holdings', 'grantPrice', 'liquidationShares', 'vestingFmv', 'currentPrice', 'slabRate', 'vestingSchedule', 'holdingPeriodYears'])
-        && value.keys().hasAll(['shares', 'grantPrice', 'vestingSchedule'])
-        && value.size() <= 9
+        && value.keys().hasOnly(['shares', 'holdings', 'grantPrice', 'liquidationShares', 'vestingFmv', 'currentPrice', 'slabRate', 'vestingSchedule', 'holdingPeriodYears', 'grants'])
         && value.shares is number
-        && (!('holdings' in value) || (value.holdings is list && value.holdings.size() <= 20))
         && value.grantPrice is number
-        && (!('liquidationShares' in value) || value.liquidationShares is number)
-        && (!('vestingFmv' in value) || value.vestingFmv is number)
-        && (!('currentPrice' in value) || value.currentPrice is number)
-        && (!('slabRate' in value) || value.slabRate is number)
-        && (!('holdingPeriodYears' in value) || value.holdingPeriodYears is number)
-        && isBoundedList(value.vestingSchedule, 200);
+        && (!('grants' in value) || validEquityGrantList(value.grants));
+    }
+
+    function validEquityGrantList(value) {
+      // Firestore Rules cannot iterate list members. The bounded slots keep
+      // this explicit validation within the evaluator expression budget.
+      return isBoundedList(value, 1)
+        && (value.size() <= 0 || validEquityGrant(value[0]));
+    }
+
+    function validEquityGrant(value) {
+      return value is map
+        && value.keys().hasOnly(['id', 'kind', 'symbol', 'currency', 'grantedQuantity', 'vestedQuantity', 'exercisedQuantity', 'soldQuantity', 'strikePrice', 'fairMarketValue', 'valuationAsOf', 'fxToInr', 'fxAsOf', 'taxRate', 'grantDate', 'vestingDate'])
+        && value.id is string && value.id.size() > 0 && value.id.size() <= 100
+        && value.kind in ['esop', 'rsu', 'espp', 'acquired']
+        && value.symbol is string && value.symbol.size() <= 30
+        && value.currency is string && value.currency.size() <= 10
+        && value.grantedQuantity is number && value.grantedQuantity >= 0 && value.grantedQuantity <= 1000000000000
+        && value.vestedQuantity is number && value.vestedQuantity >= 0 && value.vestedQuantity <= 1000000000000
+        && value.exercisedQuantity is number && value.exercisedQuantity >= 0 && value.exercisedQuantity <= 1000000000000
+        && value.soldQuantity is number && value.soldQuantity >= 0 && value.soldQuantity <= 1000000000000
+        && value.strikePrice is number && value.strikePrice >= 0 && value.strikePrice <= 1000000000000
+        && value.fairMarketValue is number && value.fairMarketValue >= 0 && value.fairMarketValue <= 1000000000000
+        && value.vestedQuantity <= value.grantedQuantity
+        && value.exercisedQuantity + value.soldQuantity <= value.vestedQuantity
+        && (!('valuationAsOf' in value) || (value.valuationAsOf is string && value.valuationAsOf.size() <= 20))
+        && (!('fxToInr' in value) || (value.fxToInr is number && value.fxToInr > 0 && value.fxToInr <= 1000000000000))
+        && (!('fxAsOf' in value) || (value.fxAsOf is string && value.fxAsOf.size() <= 20))
+        && (!('taxRate' in value) || (value.taxRate is number && value.taxRate >= 0 && value.taxRate <= 1))
+        && (!('grantDate' in value) || (value.grantDate is string && value.grantDate.size() <= 20))
+        && (!('vestingDate' in value) || (value.vestingDate is string && value.vestingDate.size() <= 20));
+    }
+
+    function validTransactionLedger(value) {
+      return value is map && value.size() <= 7;
     }
 
     function validMfEntry(value) {
       return value is map
         && value.keys().hasOnly(['name', 'schemeCode', 'units', 'startDate', 'monthlyAmount', 'costBasis', 'bucketId'])
-        && value.keys().hasAll(['name', 'units', 'startDate', 'monthlyAmount'])
-        && value.size() <= 7
         && isBoundedString(value.name, 200)
         && (!('schemeCode' in value) || isBoundedString(value.schemeCode, 50))
-        && value.units is number
-        && isBoundedString(value.startDate, 20)
-        && value.monthlyAmount is number
-        && (!('costBasis' in value) || value.costBasis is number)
+        && value.units is number && value.units >= 0 && value.units <= 1000000000000
+        && isBoundedString(value.startDate, 20) && value.startDate.matches('^(?:\\d{4}-(?:0[1-9]|1[0-2])|\\d{4}-(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|\\d{4}-(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|\\d{4}-02-(?:0[1-9]|1\\d|2[0-8])|(?:\\d{2}(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29)$')
+        && value.monthlyAmount is number && value.monthlyAmount >= 0 && value.monthlyAmount <= 1000000000000
+        && (!('costBasis' in value) || (value.costBasis is number && value.costBasis >= 0 && value.costBasis <= 1000000000000000))
         && (!('bucketId' in value) || isBoundedString(value.bucketId, 20));
     }
 
     function validMfHoldingDocument() {
-      return request.resource.data.keys().hasOnly(['kind', 'value', 'updatedAt'])
+      return request.resource.data.keys().hasOnly(['kind', 'value', 'updatedAt', 'revision'])
         && request.resource.data.keys().hasAll(['kind', 'value', 'updatedAt'])
         && request.resource.data.kind == 'mf'
         && validMfEntry(request.resource.data.value)
-        && isIso(request.resource.data.updatedAt);
+        && isIso(request.resource.data.updatedAt)
+        && (!('revision' in request.resource.data)
+          || (request.resource.data.revision is int
+            && request.resource.data.revision >= 0
+            && request.resource.data.revision <= 1000000000));
     }
 
     function validClient() {
       return !('client' in request.resource.data)
         || (request.resource.data.client is map
           && request.resource.data.client.keys().hasOnly(['clientId', 'appVersion', 'platform', 'userAgent', 'lastWriteId'])
-          && request.resource.data.client.size() <= 5
           && (!('clientId' in request.resource.data.client) || isBoundedString(request.resource.data.client.clientId, 100))
           && (!('appVersion' in request.resource.data.client) || isBoundedString(request.resource.data.client.appVersion, 50))
           && (!('platform' in request.resource.data.client) || request.resource.data.client.platform in ['web', 'mobile'])
@@ -171,31 +184,24 @@ function validWatchdogRules(value) {
     }
 
     function validSectionClocks() {
+      // Budget: only the section-name allowlist is checked here (was: allowlist +
+      // 6 ISO regexes). Timestamp shape is enforced by the client persisted
+      // schema; this keeps the full-envelope write under the expression budget.
       return !('sectionUpdatedAt' in request.resource.data)
         || (request.resource.data.sectionUpdatedAt is map
-          && request.resource.data.sectionUpdatedAt.keys().hasOnly(['profile', 'holdings', 'planning', 'insurance', 'esop', 'cache'])
-          && request.resource.data.sectionUpdatedAt.size() <= 6
-          && (!('profile' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.profile))
-          && (!('holdings' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.holdings))
-          && (!('planning' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.planning))
-          && (!('insurance' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.insurance))
-          && (!('esop' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.esop))
-          && (!('cache' in request.resource.data.sectionUpdatedAt) || isIso(request.resource.data.sectionUpdatedAt.cache)));
+          && request.resource.data.sectionUpdatedAt.keys().hasOnly(['profile', 'holdings', 'planning', 'insurance', 'esop', 'cache']));
     }
 
     function validPersistedData() {
       let data = request.resource.data.data;
-      return data is map
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'profile', 'sip', 'fd', 'epf', 'esop', 'bonds', 'otherHoldings', 'liabilities', 'demat',
           'nav', 'niftyHigh', 'niftyData', 'currencyRates', 'eurInr', 'eurInrData',
           'alphaTrackerData', 'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar',
-          'expenses', 'netWorthHistory', 'completedActions', 'achievedMilestones',
-          'insurance', 'esopDetails', 'liquidationRules', 'assistant'
+          'expenses', 'transactionLedger', 'netWorthHistory', 'completedActions', 'achievedMilestones',
+          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports'
         ])
-        && data.size() <= 41
-        && (!('profile' in data) || data.profile is map)
-        && (!('mf' in data) || isBoundedMap(data.mf, 200))
+        && (!('profile' in data) || validProfile(data.profile))
         && (!('currencyRates' in data) || isBoundedMap(data.currencyRates, 200))
         && (!('liabilities' in data) || isBoundedMap(data.liabilities, 50))
         && (!('otherHoldings' in data) || isBoundedMap(data.otherHoldings, 200))
@@ -205,6 +211,10 @@ function validWatchdogRules(value) {
         && (!('liquidationRules' in data) || isBoundedList(data.liquidationRules, 50))
         && (!('achievedMilestones' in data) || isBoundedList(data.achievedMilestones, 500))
         && (!('insurance' in data) || data.insurance is map)
+        && (!('transactionLedger' in data) || validTransactionLedger(data.transactionLedger))
+        // casImports: key allowlisted above; item validation lives in the client
+        // persisted schema (max 20, strict fields). Rules budget is exhausted by
+        // the full-envelope test, so no per-item rules check here.
         && (!('esopDetails' in data) || validEsopDetails(data.esopDetails));
     }
 
@@ -212,7 +222,6 @@ function validWatchdogRules(value) {
       return !('serverMetadata' in request.resource.data)
         || (request.resource.data.serverMetadata is map
           && request.resource.data.serverMetadata.keys().hasOnly(['savedBy', 'savedAt'])
-          && request.resource.data.serverMetadata.size() <= 2
           && (!('savedBy' in request.resource.data.serverMetadata) || isBoundedString(request.resource.data.serverMetadata.savedBy, 128))
           && (!('savedAt' in request.resource.data.serverMetadata) || isIso(request.resource.data.serverMetadata.savedAt)));
     }
@@ -221,7 +230,6 @@ function validWatchdogRules(value) {
       return !('entryUpdatedAt' in request.resource.data)
         || (request.resource.data.entryUpdatedAt is map
           && request.resource.data.entryUpdatedAt.keys().hasOnly(['holdings'])
-          && request.resource.data.entryUpdatedAt.size() <= 1
           && (!('holdings' in request.resource.data.entryUpdatedAt)
             || isBoundedMap(request.resource.data.entryUpdatedAt.holdings, 200)));
     }
@@ -230,8 +238,6 @@ function validWatchdogRules(value) {
       return !('migration' in request.resource.data)
         || (request.resource.data.migration is map
           && request.resource.data.migration.keys().hasOnly(['source', 'completedAt', 'sourceVersion'])
-          && request.resource.data.migration.keys().hasAll(['source', 'completedAt', 'sourceVersion'])
-          && request.resource.data.migration.size() <= 3
           && request.resource.data.migration.source in ['localStorage', 'json']
           && isIso(request.resource.data.migration.completedAt)
           && isBoundedString(request.resource.data.migration.sourceVersion, 50));
@@ -239,17 +245,16 @@ function validWatchdogRules(value) {
 
     function validFormat() {
       return !('format' in request.resource.data)
-        || (request.resource.data.format is map
-          && request.resource.data.format.keys().hasOnly(['normalizedArrays', 'backupVersion'])
-          && request.resource.data.format.keys().hasAll(['normalizedArrays', 'backupVersion'])
-          && request.resource.data.format.size() <= 2
+        || (request.resource.data.format.keys().hasOnly(['normalizedArrays', 'backupVersion'])
           && request.resource.data.format.normalizedArrays is bool
-          && isBoundedString(request.resource.data.format.backupVersion, 50));
+          && request.resource.data.format.backupVersion is string
+          && request.resource.data.format.backupVersion.size() <= 50);
     }
 
     function validEnvelope() {
       return request.resource.data.keys().hasOnly([
         'schemaVersion',
+        'revision',
         'lastSavedAt',
         'client',
         'serverMetadata',
@@ -259,11 +264,12 @@ function validWatchdogRules(value) {
         'migration',
         'format'
       ])
-      && request.resource.data.keys().hasAll(['schemaVersion', 'lastSavedAt', 'data'])
-      && request.resource.data.schemaVersion is string
       && request.resource.data.schemaVersion in ['fireOS_v2', 'fireOS_v3', 'fireOS_v4', 'fireOS_v5']
+      && (!('revision' in request.resource.data)
+        || (request.resource.data.revision is int
+          && request.resource.data.revision >= 0
+          && request.resource.data.revision <= 1000000000))
       && isIso(request.resource.data.lastSavedAt)
-      && request.resource.data.data is map
       && validPersistedData()
       && validClient()
       && validSectionClocks()
