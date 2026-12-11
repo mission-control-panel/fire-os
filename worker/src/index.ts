@@ -501,11 +501,7 @@ export default {
         invokeSpan.recordException(error);
         invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
         console.warn(`OpenRouter unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
-        // TEMPORARY diagnostic (remove once root cause is fixed): opt-in via header.
-        const detail = request.headers.get('x-fireos-diagnostic') === '1'
-          ? { detail: error instanceof Error ? error.message : String(error) }
-          : {};
-        return json({ reply: FALLBACK_REPLY, fallback: true, ...detail }, 200, request, env);
+        return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
       }
     });
   },
