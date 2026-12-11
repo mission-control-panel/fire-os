@@ -100,11 +100,14 @@ export function GoalsRoute() {
   };
 
   return (
-    <div className="flex max-w-4xl flex-col gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex max-w-5xl flex-col gap-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Financial Goals</h1>
-          <p className="text-sm text-(--color-muted-foreground)">
+          <p className="text-xs font-semibold tracking-widest text-(--color-accent) uppercase">
+            Goals
+          </p>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Financial Goals</h1>
+          <p className="mt-1 text-sm text-(--color-muted-foreground)">
             {goals.length === 0
               ? 'Define what you are saving towards and track how far along you are.'
               : `${goals.length} ${goals.length === 1 ? 'goal' : 'goals'} tracked against your corpus.`}
@@ -150,10 +153,10 @@ export function GoalsRoute() {
               <TableRow>
                 <TableHeaderCell>Goal</TableHeaderCell>
                 <TableHeaderCell className="w-56">Progress</TableHeaderCell>
-                <TableNumericCell>Target</TableNumericCell>
-                <TableNumericCell>Saved</TableNumericCell>
-                <TableNumericCell>Shortfall</TableNumericCell>
-                <TableNumericCell>Time left</TableNumericCell>
+                <TableHeaderCell className="text-right">Target</TableHeaderCell>
+                <TableHeaderCell className="text-right">Saved</TableHeaderCell>
+                <TableHeaderCell className="text-right">Shortfall</TableHeaderCell>
+                <TableHeaderCell className="text-right">Time left</TableHeaderCell>
                 <TableHeaderCell className="w-24 text-right">Actions</TableHeaderCell>
               </TableRow>
             </TableHead>

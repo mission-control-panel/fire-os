@@ -22,7 +22,7 @@ export function renderPlainEnglishSummary(state: FireOSState): string {
   let trackStr = "You are currently building your foundation.";
   if (fi.yearsRemaining !== null) {
     if (fi.yearsRemaining === 0) {
-      trackStr = "You have already reached your FI target! 🎉";
+      trackStr = "You have already reached your FI target!";
     } else {
       trackStr = `You are on track to reach your goal in approximately ${Math.ceil(fi.yearsRemaining)} years.`;
     }

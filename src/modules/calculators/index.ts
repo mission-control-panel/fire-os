@@ -127,7 +127,7 @@ function renderCrashProtocol(): string {
         <input type="number" id="nifty-current" value="${D.niftyData?.level || ''}">
       </div>
       <p id="nifty-status" class="calc-info">${D.niftyData ? `${D.niftyData.status ?? 'legacy'} data from ${D.niftyData.source}. Updated: ${new Date(D.niftyData.timestamp).toLocaleString()}` : 'Live Nifty data unavailable. Enter both values manually before interpreting drawdown.'} ${safety.crash.status === 'available' ? `Reserve ${formatCurrency(safety.crash.reserveAmount ?? 0)} preserved.` : 'Reserve and deployment are unavailable until expenses and fresh valuations are known.'}</p>
-      <button id="refresh-nifty-btn" class="btn-primary">⚡ Refresh Nifty</button>
+      <button id="refresh-nifty-btn" class="btn-primary"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M13 2 3 14h7l-1 8 10-12h-7z" stroke-linejoin="round"/></svg>Refresh Nifty</button>
     </div>
   `;
 }
@@ -171,7 +171,7 @@ function renderEmergencyRunway(): string {
           <span class="label">Months of Emergency Fund</span>
         </div>
         <span class="status ${runwayMonths === null ? 'warning' : runwayMonths >= 12 ? 'healthy' : runwayMonths >= 6 ? 'ok' : 'warning'}">
-          ${runwayMonths === null ? 'Unavailable — add essential expenses and fresh valuations' : runwayMonths >= 12 ? '✓ Healthy' : runwayMonths >= 6 ? '⚠️ Moderate' : '✗ Low'}
+          ${runwayMonths === null ? 'Unavailable — add essential expenses and fresh valuations' : runwayMonths >= 12 ? 'Healthy' : runwayMonths >= 6 ? 'Moderate' : 'Low'}
         </span>
       </div>
     </div>
@@ -317,7 +317,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
 
     context.portfolio.save(D);
 
-    context.ports.ui.showToast('✓ SWP config saved successfully', 3000, 'success');
+    context.ports.ui.showToast('SWP config saved successfully', 3000, 'success');
   });
 
   document.getElementById('trigger-swp-btn')?.addEventListener('click', async () => {
@@ -344,7 +344,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
         context.ports.ui.showToast(`Preview only: ₹${Math.round(plan.actualAmount).toLocaleString('en-IN')} would be withdrawn`, 3000, 'success');
       }
     } catch {
-      context.ports.ui.showToast('✗ Withdrawal execution failed', 3000, 'error');
+      context.ports.ui.showToast('Withdrawal execution failed', 3000, 'error');
     } finally {
       if (triggerBtn) {
         triggerBtn.disabled = false;
@@ -362,7 +362,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
       context.ports.ui.showToast(
         result.status === 'duplicate'
           ? 'Withdrawal already recorded; no duplicate was applied'
-          : `✓ Withdrawal recorded for ₹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
+          : `Withdrawal recorded for ₹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
         4000,
         result.status === 'duplicate' ? 'warning' : 'success',
       );
@@ -383,7 +383,7 @@ async function refreshNiftyData(context: FeatureContext = activeContext) {
     if (!niftyData) {
       const status = document.getElementById('nifty-status');
       if (status) status.textContent = 'Live Nifty data unavailable. Enter both values manually before interpreting drawdown.';
-      context.ports.ui.showToast('✗ Failed to fetch Nifty data. Enter manually.', 2000, 'error');
+      context.ports.ui.showToast('Failed to fetch Nifty data. Enter manually.', 2000, 'error');
       return;
     }
 
@@ -438,9 +438,9 @@ async function refreshNiftyData(context: FeatureContext = activeContext) {
       }
     }
 
-    context.ports.ui.showToast(`✓ Nifty fetched: ${currentVal}`, 2000, 'success');
+    context.ports.ui.showToast(`Nifty fetched: ${currentVal}`, 2000, 'success');
   } catch {
-    context.ports.ui.showToast('✗ Failed to fetch Nifty data', 2000, 'error');
+    context.ports.ui.showToast('Failed to fetch Nifty data', 2000, 'error');
   }
 }
 

@@ -139,20 +139,24 @@ test('legacy surfaces follow the system preference when no theme is stored', asy
 
   // Relative lightness, so the assertion survives a palette change. A light card in
   // dark mode is the defect: every channel of the dark card must be below the light one.
-  const channel = (c: string) => (c.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3);
-  const [lr, lg, lb] = channel(light.cardBg);
-  const [dr, dg, db] = channel(dark.cardBg);
-  expect(Math.max(dr, dg, db), 'dark card is darker than light card').toBeLessThan(
-    Math.min(lr, lg, lb),
+  // Chrome serialises oklch() backgrounds as `oklch(L C H)`, where the first number
+  // is lightness (0-100) — compare that directly instead of reading it as an RGB
+  // channel (the hue, ~264, would otherwise masquerade as a bright channel).
+  const lightness = (c: string): number => {
+    const oklch = c.match(/oklch\(\s*([\d.]+)%/);
+    if (oklch) return Number(oklch[1]);
+    const channels = (c.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3);
+    return Math.max(...channels) / 2.55;
+  };
+  expect(lightness(dark.cardBg), 'dark card is darker than light card').toBeLessThan(
+    lightness(light.cardBg),
   );
 
   // And dark-mode body text must be the lighter of the two, so it is legible on the card.
-  const [tr, tg, tb] = channel(dark.titleColor);
-  const [ltr, ltg, ltb] = channel(light.titleColor);
   expect(
-    Math.min(tr, tg, tb),
+    lightness(dark.titleColor),
     'dark-mode title is lighter than its light-mode counterpart',
-  ).toBeGreaterThan(Math.max(ltr, ltg, ltb));
+  ).toBeGreaterThan(lightness(light.titleColor));
 });
 
 /**

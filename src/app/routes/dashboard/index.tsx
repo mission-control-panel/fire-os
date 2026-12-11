@@ -37,11 +37,25 @@ export function Dashboard({
   const swpEnabled = state.swpSchedule.enabled;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5 lg:gap-6">
+      <div>
+        <p className="text-xs font-semibold tracking-widest text-(--color-accent) uppercase">
+          Dashboard
+        </p>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-(--color-foreground) sm:text-3xl">
+          Your financial picture
+        </h1>
+        <p className="mt-1 max-w-2xl text-sm text-(--color-muted-foreground)">
+          Net worth and readiness at a glance — everything below updates from your saved
+          portfolio.
+        </p>
+      </div>
       <CrashAlertBanner />
       <KpiRow state={state} />
-      <RetirementReadinessCard state={state} />
-      <SafetyReadinessCard state={state} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <RetirementReadinessCard state={state} />
+        <SafetyReadinessCard state={state} />
+      </div>
       <CashflowSummary state={state} />
       <DataTrustPanel state={state} />
       <PortfolioSummary state={state} />

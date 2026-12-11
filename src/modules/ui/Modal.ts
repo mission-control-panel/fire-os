@@ -30,7 +30,7 @@ export function createModal(
   dialog.setAttribute('aria-labelledby', titleId);
   dialog.innerHTML = `
     <div class="modal-content">
-      <button class="modal-close" type="button" aria-label="Close dialog">✕</button>
+      <button class="modal-close" type="button" aria-label="Close dialog"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" stroke-linecap="round"/></svg></button>
       <h2 class="modal-title" id="${titleId}"></h2>
       <div class="modal-body"></div>
       <div class="modal-actions"></div>

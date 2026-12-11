@@ -39,7 +39,12 @@ export function TableCaption({ className, ...rest }: React.HTMLAttributes<HTMLTa
 }
 
 export function TableHead({ className, ...rest }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('border-b border-(--color-border)', className)} {...rest} />;
+  return (
+    <thead
+      className={cn('border-b border-(--color-border) bg-(--color-surface-raised)', className)}
+      {...rest}
+    />
+  );
 }
 
 export function TableBody({ className, ...rest }: React.HTMLAttributes<HTMLTableSectionElement>) {

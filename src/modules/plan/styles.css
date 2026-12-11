@@ -10,10 +10,12 @@
 .plan-card {
   background: var(--bg-primary);
   border: 1px solid var(--border);
-  border-radius: var(--border-radius-lg);
+  border-radius: 16px;
   padding: var(--spacing-lg);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card, var(--shadow-sm));
+  transition: border-color 200ms ease, box-shadow 200ms ease;
 }
+.plan-card:hover { border-color: var(--color-primary); }
 
 .plan-card-title {
   font-size: var(--font-size-lg);
@@ -253,7 +255,7 @@
 .milestone-item--achieved .milestone-icon {
   background: var(--color-success);
   border-color: var(--color-success);
-  color: #000;
+  color: var(--color-on-accent);
 }
 .milestone-item--achieved .milestone-title {
   color: var(--text-primary);

@@ -13,11 +13,11 @@
   margin: auto;
   padding: 2rem;
   overflow-y: auto;
-  color: #d0d0d0;
-  background: #242424;
-  border: 1px solid #3a3a3a;
-  border-radius: 12px;
-  box-shadow: 0 20px 60px rgb(0 0 0 / 50%);
+  color: var(--text-primary);
+  background: var(--card-bg);
+  border: 1px solid var(--border-primary);
+  border-radius: 16px;
+  box-shadow: var(--shadow-popover, 0 24px 56px -12px rgb(15 23 42 / 0.28));
 }
 
 .modal-dialog::backdrop {
@@ -25,20 +25,20 @@
 }
 
 .modal-content { position: relative; }
-.modal-title { margin: 0 0 1.5rem; color: #fff; font-size: 1.5rem; }
+.modal-title { margin: 0 0 1.5rem; color: var(--text-primary); font-size: 1.5rem; letter-spacing: -0.02em; }
 .modal-body { margin-bottom: 2rem; font-size: 0.95rem; line-height: 1.6; }
 .modal-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 1rem; }
 .modal-button {
   padding: 0.75rem 1.5rem;
-  color: #fff;
-  background: #333;
-  border: 1px solid #3a3a3a;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-primary);
   border-radius: 8px;
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
-.modal-button-primary { color: #1a1a1a; background: #ffd700; }
+.modal-button-primary { color: var(--color-on-primary); background: var(--color-primary); }
 .modal-button:hover { filter: brightness(1.12); }
 .modal-close {
   position: absolute;
@@ -46,7 +46,7 @@
   right: -1rem;
   width: 2.5rem;
   height: 2.5rem;
-  color: #a0a0a0;
+  color: var(--text-secondary);
   background: none;
   border: 0;
   font-size: 1.5rem;
@@ -62,8 +62,8 @@
 
 .kpi-card:hover,
 .metric-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3) !important;
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-raised, 0 12px 32px -8px rgb(15 23 42 / 0.18)) !important;
 }
 
 /* ========== FORM STYLES ========== */
@@ -77,17 +77,17 @@
 .form-field-wrapper label {
   font-size: 0.9rem;
   font-weight: 500;
-  color: var(--card-border);
+  color: var(--text-secondary);
 }
 
 .form-field-wrapper input,
 .form-field-wrapper textarea {
   padding: 0.875rem 1rem;
-  background: #2d2d2d;
-  border: 1px solid #3a3a3a;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   border-radius: 8px;
   font-size: 1rem;
-  color: var(--card-bg);
+  color: var(--input-text);
   font-family: inherit;
   transition: all 200ms ease;
   outline: none;
@@ -95,14 +95,13 @@
 
 .form-field-wrapper input:focus,
 .form-field-wrapper textarea:focus {
-  background: var(--text-primary);
-  border-color: #ffd700;
-  box-shadow: 0 0 0 3px rgba(255, 215, 0, 0.1);
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
 }
 
 .form-field-wrapper input::placeholder,
 .form-field-wrapper textarea::placeholder {
-  color: #606060;
+  color: var(--text-tertiary);
 }
 
 .form-field-wrapper textarea {
@@ -186,13 +185,13 @@ button[class*='btn-'] {
 
 .btn-primary {
   padding: 0.875rem 1rem;
-  background: var(--card-bg);
-  color: #1a1a1a;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 .btn-primary:hover:not(:disabled) {
-  box-shadow: 0 8px 20px rgba(255, 215, 0, 0.3);
-  transform: translateY(-2px);
+  box-shadow: var(--shadow-md, 0 4px 12px -2px rgb(15 23 42 / 0.1));
+  filter: brightness(1.08);
 }
 
 .btn-primary:active:not(:disabled) {
@@ -207,13 +206,13 @@ button[class*='btn-'] {
 .btn-secondary {
   padding: 0.75rem 1.5rem;
   background: var(--text-primary);
-  color: var(--card-bg);
-  border: 1px solid #3a3a3a;
+  color: var(--input-text);
+  border: 1px solid var(--border-primary);
 }
 
 .btn-secondary:hover {
-  background: #3a3a3a;
-  border-color: #4a4a4a;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
 }
 
 /* ========== RESPONSIVE STYLES ========== */
@@ -242,12 +241,12 @@ button[class*='btn-'] {
 
 .form-field-wrapper input:focus,
 .form-field-wrapper textarea:focus {
-  outline: 2px solid #ffd700;
+  outline: 2px solid var(--color-ring);
   outline-offset: 2px;
 }
 
 button:focus-visible {
-  outline: 2px solid #ffd700;
+  outline: 2px solid var(--color-ring);
   outline-offset: 2px;
 }
 

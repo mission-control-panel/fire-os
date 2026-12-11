@@ -113,7 +113,7 @@ function seriesAriaText(series: ChartSeries): string {
 
 function ChartCard({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card className="flex min-w-0 flex-col gap-3">
+    <Card className="flex h-full min-w-0 flex-col gap-3">
       <CardTitle>{title}</CardTitle>
       {children}
     </Card>
@@ -121,7 +121,11 @@ function ChartCard({ title, children }: { title: string; children: ReactNode }) 
 }
 
 function EmptyState({ children }: { children: ReactNode }) {
-  return <p className="py-6 text-center text-sm text-(--color-muted-foreground)">{children}</p>;
+  return (
+    <p className="grid flex-1 place-items-center rounded-lg border border-dashed border-(--color-border) bg-(--color-surface-raised) px-4 py-8 text-center text-sm text-(--color-muted-foreground)">
+      {children}
+    </p>
+  );
 }
 
 function RangeButtons({
@@ -290,8 +294,8 @@ export function FiGoalCard({ state }: { state: FireOSState }) {
   const remaining = Math.max(0, safeFiTarget - fi.currentCorpus);
   return (
     <ChartCard title="FI Goal Progress">
-      <div className="flex flex-col items-center gap-2 py-6 text-center">
-        <p className="text-4xl font-bold text-(--color-accent)">{`${fi.progressPercent.toFixed(0)}%`}</p>
+      <div className="flex flex-1 flex-col items-center justify-center gap-2 py-6 text-center">
+        <p className="text-5xl font-bold tracking-tight text-(--color-accent) tabular-nums">{`${fi.progressPercent.toFixed(0)}%`}</p>
         <p className="text-sm text-(--color-foreground)">
           {`${formatCurrency(fi.currentCorpus, 0)} / ${formatCurrency(safeFiTarget, 0)}`}
         </p>

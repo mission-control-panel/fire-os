@@ -41,6 +41,25 @@ Both are unlayered `:root` blocks of equal specificity, so source order decides.
 Colours are OKLCH, converted from the old hex palette with identity preserved
 (amber primary, violet CTA, emerald/red/amber status, deep-slate dark surfaces).
 
+**Premium elevation (2026-12).** `tokens-oklch.css` also defines literal-OKLCH
+legacy aliases (`--bg-*`, `--text-*`, `--border*`, `--card-*`, `--input-*`,
+`--status-*`, `--accent*`) in every scheme block, so un-migrated module
+stylesheets flip with the palette instead of reading stale hex from
+`tokens.css`; keep the three blocks in step. Elevation shadows live in
+`--shadow-card` / `--shadow-raised` / `--shadow-popover` (per scheme) and the
+Tailwind `--shadow-sm/md/lg/xl` theme tokens in `app.css`. The shell is a
+sticky translucent header with brand mark, an icon sidebar (Phosphor,
+decorative — accessible names stay text-only) that sticks on desktop, and a
+1440px content measure. Legacy module CSS must use tokens, not hardcoded hex:
+the modal/auth/form/button surfaces in `modules/ui` and `modules/auth` were
+tokenized (primary blue buttons, ring focus) in the same pass. Dashboard,
+Goals and Portfolio routes carry eyebrow + display-heading page headers;
+chart empty states are dashed inset panels. Legacy string-template modules
+use inline SVG glyphs (same paths as the React kit) instead of emoji icons,
+and toast messages carry no ✓/✗ prefixes — the Toaster renders the type
+icon. The DOM-fallback toast in `modules/ui/Toast.ts` is token-themed to
+match.
+
 Dark mode follows `prefers-color-scheme` when no preference is stored. The manual
 toggle owns `#theme-toggle`, persists to `localStorage` under `fire-os-theme`,
 sets `data-theme` on `<html>`, and dispatches `themeChanged` (the dashboard
