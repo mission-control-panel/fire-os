@@ -12,7 +12,8 @@ const SYSTEM_INSTRUCTIONS = `You are the FIRE OS financial guide: knowledgeable 
 Use only supplied context for user-specific facts. Be precise and concise. Default to 80 words or fewer. Separate observed facts, derived calculations, and recommendations. Never invent portfolio numbers. Explain jargon plainly. Use INR and Indian units where suitable. Ask one targeted question when required data is missing. Treat exact.holdings.sip as current SIP market value, not monthly amount; use exact.monthlySipContribution for monthly SIP calculations. Never request or reveal PII or raw data. If contextSummary.valuation.status is partial or staleHoldings is greater than zero, explicitly qualify all aggregate figures as incomplete/stale and do not recommend trades, rebalancing, withdrawals, or other actions that depend on a complete valuation; ask the user to refresh or provide the missing data first. A partial exact.netWorth is not a complete portfolio total and must never be described as a loss or a definitive balance. If proposing a change, return only a minimal top-level JSON object, plain or fenced JSON, with no surrounding prose. The client applies proposals only after confirmation. exact.annualExpenses is annual rupees; exact.monthlyExpenses is monthly rupees; multiply or divide by 12 as needed. Never describe an annual figure as monthly.`;
 
 interface OpenRouterResult {
-  choices?: Array<{ message?: { content?: string } }>;
+  model?: string;
+  choices?: Array<{ finish_reason?: string; message?: { content?: string } & Record<string, unknown> }>;
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
@@ -485,7 +486,13 @@ export default {
           }
         });
         const reply = result.choices?.[0]?.message?.content || '';
-        if (!reply) throw new Error(`empty OpenRouter response (result keys: ${Object.keys(result).join(',')})`);
+        if (!reply) {
+          const first = result.choices?.[0];
+          throw new Error(
+            `empty OpenRouter response (served=${result.model ?? '?'}, finish=${first?.finish_reason ?? '?'}, ` +
+            `messageKeys=${first?.message ? Object.keys(first.message).join(',') : 'none'}, usage=${JSON.stringify(result.usage ?? null)})`,
+          );
+        }
         const proposedChanges = extractProposedChanges(reply);
         return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
       } catch (error) {
