@@ -72,9 +72,9 @@ interface Env {
     run(
       model: string,
       inputs: {
-        input: Array<{ role: string; content: string }>;
-        max_output_tokens?: number;
-        safety_identifier?: string;
+        messages?: Array<{ role: string; content: string }>;
+        prompt?: string;
+        max_tokens?: number;
       },
     ): Promise<WorkersAiResult>;
   };
@@ -468,10 +468,11 @@ export default {
             'gen_ai.request.model': WORKERS_AI_MODEL,
           });
           try {
+            // Native @cf/ models reject the provider-style {input} shape
+            // (error 5006, verified live): they require {messages} (or prompt).
             const r = await env.AI.run(WORKERS_AI_MODEL, {
-              input: [{ role: 'system', content: systemPrompt }, ...messages],
-              max_output_tokens: 180,
-              safety_identifier: conversationId,
+              messages: [{ role: 'system', content: systemPrompt }, ...messages],
+              max_tokens: 180,
             });
             const inputTokens = r.usage?.input_tokens ?? r.usage?.prompt_tokens;
             const outputTokens = r.usage?.output_tokens ?? r.usage?.completion_tokens;

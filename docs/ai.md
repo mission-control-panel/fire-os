@@ -115,7 +115,7 @@ echoed back, so the browser blocks it. The allowlist must cover every host the
 UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
 `fire-os-dd6d6.web.app`) and the local dev server. Inference uses the native
 Workers AI binding (`env.AI.run('@cf/meta/llama-3.2-3b-instruct', …)`,
-`input` + `max_output_tokens: 180` + opaque `safety_identifier`) — no external
+`messages` + `max_tokens: 180`) — no external
 API key exists to expire or leak. Any model
 error degrades to
 HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
@@ -215,8 +215,10 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
 5. Worker applies IP limiter then calls Workers AI
-   (`@cf/meta/llama-3.2-3b-instruct`, `input` messages, `max_output_tokens:180`,
-   `safety_identifier` = opaque conversation id) via the `AI` binding.
+   (`@cf/meta/llama-3.2-3b-instruct`, `messages`, `max_tokens:180`) via the
+   `AI` binding. (The provider-style `{input, max_output_tokens,
+   safety_identifier}` shape is rejected by native models — error 5006,
+   verified live.)
 6. Proxy extracts the model response text, extracts proposal candidate
    separately, and returns `{reply, proposedChanges?}`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
