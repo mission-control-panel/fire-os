@@ -64,9 +64,10 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// Exact current catalog ID (checked 2026-12-11): the plain
-// '@cf/meta/llama-3.1-8b-instruct' was removed; -fp8 is its successor.
-const WORKERS_AI_MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8';
+// '@cf/meta/llama-3.1-8b-instruct-fp8' was deprecated 2026-11-20 (error 5028,
+// verified live) despite still appearing in the catalog HTML. Use the exact
+// current catalog ID; verify liveness with a real call after changing models.
+const WORKERS_AI_MODEL = '@cf/meta/llama-3.2-3b-instruct';
 
 const MAX_REQUEST_BYTES = 100_000;
 

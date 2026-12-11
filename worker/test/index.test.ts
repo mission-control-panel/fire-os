@@ -298,7 +298,7 @@ describe('Assistant Worker', () => {
       reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(model).toBe('@cf/meta/llama-3.1-8b-instruct-fp8');
+    expect(model).toBe('@cf/meta/llama-3.2-3b-instruct');
     expect(payload.messages[0].content).toContain('Current user context');
     expect(payload.messages[0].content).toContain('partial');
     expect(payload.messages[0].content).toContain('do not recommend trades');
