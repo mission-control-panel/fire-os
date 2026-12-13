@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Data-trust panel and crash-alert banner.
  *
  * The status labels are driven by the reactive stores (`useStore`), so they
@@ -7,7 +7,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, CardTitle } from '../../ui';
+import { Button } from '../../ui';
 import { useStore } from '../../hooks/use-store';
 import {
   activeScopeStore,
@@ -67,15 +67,6 @@ export function CrashAlertBanner() {
       <p className="text-sm text-(--color-foreground)">
         {`Deploy ${formatCurrency(alert.deployAmount || 0, 0)} (Crash Protocol)`}
       </p>
-    </div>
-  );
-}
-
-function TrustRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline justify-between gap-3 text-sm">
-      <span className="font-semibold text-(--color-foreground)">{label}</span>
-      <span className="text-right text-(--color-muted-foreground)">{children}</span>
     </div>
   );
 }
@@ -171,105 +162,29 @@ export function DataTrustPanel({ state }: { state: FireOSState }) {
   const market = useStore(marketRefreshStatusStore);
   const scope = useStore(activeScopeStore);
   const [refreshing, setRefreshing] = useState(false);
-
   const staleLabels = staleSourceLabels(state);
   const staleCount = staleLabels.length;
   const completeness = profileCompletenessPercent(state);
   const valuation = totalNetWorth(state).valuation;
   const valuationNeedsAttention = hasUncertainFundValuation(state, valuation);
-  const savedLabel = state._lastSavedAt
-    ? `Last saved ${new Date(state._lastSavedAt).toLocaleString()}`
-    : 'Not saved yet';
-  const shownLabels = staleLabels.slice(0, 5).join(', ');
-  const overflow = staleLabels.length > 5 ? ` +${staleLabels.length - 5} more` : '';
+  const savedLabel = state._lastSavedAt ? `Last saved ${new Date(state._lastSavedAt).toLocaleString()}` : 'Not saved yet';
   const valuationRefreshNeeded = staleCount > 0 || valuationNeedsAttention;
-  const { liabilities } = totalNetWorth(state);
-
-  const onRefresh = () => {
-    setRefreshing(true);
-    void refreshStaleData().finally(() => setRefreshing(false));
-  };
-
+  const onRefresh = () => { setRefreshing(true); void refreshStaleData().finally(() => setRefreshing(false)); };
   return (
-    <section aria-label="Data quality and sync status">
-      <Card className="flex flex-col gap-2">
-        <CardTitle>Data quality</CardTitle>
-        <TrustSummary
-          staleCount={staleCount}
-          completeness={completeness}
-          market={market}
-          valuationNeedsAttention={valuationNeedsAttention}
-          sync={sync}
-          scope={scope}
-        />
-        <TrustRow label="Quality">
-          {staleCount > 0
-            ? `${staleCount} stale source${staleCount === 1 ? '' : 's'}`
-            : valuationNeedsAttention
-              ? 'Incomplete valuation coverage'
-              : market === 'error'
-                ? 'Refresh failed'
-                : 'Current'}
-        </TrustRow>
-        {valuationRefreshNeeded ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm text-(--color-muted-foreground)" title="Refresh to update these values">
-              {staleCount > 0
-                ? `Stale: ${shownLabels}${overflow}`
-                : 'Valuation coverage needs refresh'}
-            </span>
-            <Button
-              id="data-trust-refresh-btn"
-              size="sm"
-              variant="secondary"
-              onClick={onRefresh}
-              disabled={refreshing}
-            >
-              {refreshing ? 'Refreshing…' : 'Refresh now'}
-            </Button>
-          </div>
-        ) : null}
-        <TrustRow label="Scope">
-          <strong id="scope-mode-label" className="font-semibold text-(--color-foreground)">
-            {SCOPE_LABELS[scope]}
-          </strong>
-          <span>{` • ${savedLabel}`}</span>
-        </TrustRow>
-        <TrustRow label="Sync status">
-          <span id="sync-status-value">{syncStatusLabel(sync, scope)}</span>
-        </TrustRow>
-        <TrustRow label="Market data">
-          <span id="market-refresh-value">{MARKET_REFRESH_LABELS[market]}</span>
-        </TrustRow>
-        <TrustRow label="Completeness">
-          {`${completeness}% • Liabilities ${formatCurrency(liabilities, 0)}`}
-        </TrustRow>
-        <TrustRow label="CAS holdings">
-          <span id="cas-freshness-value">
-            {state.casImports?.[0]
-              ? `Statement as on ${state.casImports[0].asOnDate} (${state.casImports[0].kind}, ${state.casImports[0].holdingCount} holdings)`
-              : 'Not refreshed yet — '}
-            {!state.casImports?.[0] ? (
-              <Link id="cas-refresh-link" to="/profile" className="font-semibold text-(--color-primary) underline underline-offset-2">
-                refresh via Profile
-              </Link>
-            ) : null}
-          </span>
-        </TrustRow>
-        <div
-          role="progressbar"
-          aria-label="Profile completeness"
-          aria-valuenow={completeness}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          className="h-2 w-full overflow-hidden rounded-full bg-(--color-muted)"
-        >
-          <div
-            className="h-full rounded-full bg-(--color-accent) transition-[width] duration-300 motion-reduce:transition-none"
-            style={{ width: `${completeness}%` }}
-          />
-        </div>
-      </Card>
+    <section aria-label="Data quality and sync status" className="flex flex-col gap-2">
+      <TrustSummary staleCount={staleCount} completeness={completeness} market={market} valuationNeedsAttention={valuationNeedsAttention} sync={sync} scope={scope} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-muted-foreground)">
+        <span><strong id="scope-mode-label" className="font-semibold text-(--color-foreground)">{SCOPE_LABELS[scope]}</strong> • {savedLabel}</span>
+        <span id="sync-status-value">{syncStatusLabel(sync, scope)}</span>
+        <span id="market-refresh-value">{MARKET_REFRESH_LABELS[market]}</span>
+        <span>{completeness}% complete</span>
+        <span id="cas-freshness-value">
+          {state.casImports?.[0]
+            ? `CAS as on ${state.casImports[0].asOnDate} (${state.casImports[0].kind})`
+            : 'CAS not refreshed yet'}
+        </span>
+        {valuationRefreshNeeded ? <Button id="data-trust-refresh-btn" size="sm" variant="secondary" onClick={onRefresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh now'}</Button> : null}
+      </div>
     </section>
   );
 }

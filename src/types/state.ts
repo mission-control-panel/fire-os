@@ -3,7 +3,7 @@
  * Defines the complete FireOSState interface and initialization logic
  */
 
-import type { PortfolioProfile, Holdings, DematHoldings, AlphaTrackerDataCollection, SIPFunds, OtherHoldings, Liabilities, FundBucket } from './portfolio';
+import type { PortfolioProfile, Holdings, DematHoldings, AlphaTrackerDataCollection, SIPFunds, OtherHoldings, Liabilities, FundBucket, RecurringDeposits, GoldHoldings, GovSchemeHolding, RetirementAccount, RealtyHolding } from './portfolio';
 import type { CurrencyRateCacheMap, CurrencyRateData, HistoricalSeries, NiftyData, NAVCacheMap } from './api';
 import type { SyncMetadata, FirebaseUser } from './firebase';
 import { migratePersistedData } from '../lib/portfolioMigrations';
@@ -114,6 +114,15 @@ export interface EsopHolding {
 /** Employee-equity instrument tracked separately from legacy aggregate holdings. */
 export type EquityInstrumentKind = 'esop' | 'rsu' | 'espp' | 'acquired';
 
+/** Optional ShareSave/ESPP salary-percentage + dividend inputs on a grant. */
+export interface GrantSharePlan {
+  /** Share of salary directed to the plan, percent 0–100. */
+  salaryPercent?: number;
+  /** Expected annual dividend per share in the grant currency. */
+  dividendPerShare?: number;
+  dividendCurrency?: string;
+}
+
 export interface EquityGrant {
   id: string;
   kind: EquityInstrumentKind;
@@ -131,6 +140,7 @@ export interface EquityGrant {
   taxRate?: number;
   grantDate?: string;
   vestingDate?: string;
+  sharePlan?: GrantSharePlan;
 }
 
 /**
@@ -208,6 +218,20 @@ export interface FireOSState {
   otherHoldings: OtherHoldings; // User-defined holdings
   liabilities: Liabilities;
   demat: DematHoldings; // Demat stock holdings
+  /** Recurring deposits keyed by stable form key. */
+  rd: RecurringDeposits;
+  /** SGB tranches + physical gold. */
+  gold: GoldHoldings;
+  /** Post-office schemes (PPF/SSY/NSC/MIS). */
+  govSchemes: GovSchemeHolding[];
+  /** EPF/VPF/NPS accounts with contribution inputs. */
+  retirementAccounts: RetirementAccount[];
+  /** Real-estate holdings valued manually. */
+  realty: RealtyHolding[];
+  /** Monthly budget targets by expense category (planned vs actual). */
+  budgets: Record<string, number>;
+  /** User expense categories beyond the built-in defaults. */
+  expenseCategories: string[];
 
   // API Cache and Live Data
   nav: NAVCacheMap; // Cached NAV values for mutual funds
@@ -252,6 +276,7 @@ export interface FireOSState {
     lastLTCGHarvestDate: string;
     lastHarvestedAmount: number;
     harvestTarget: number;
+    epfAnnualContribution?: number;
   };
   expenses: Array<{
     date: string;
@@ -330,11 +355,28 @@ const isValid = (schema: z.ZodTypeAny, value: unknown): boolean =>
  * Merge two bucket lists by id: keeps `base` order and every base bucket (so the
  * full default vocabulary survives), with `incoming` overrides winning.
  */
+const DEFAULT_BUCKET_TARGETS: Record<string, number> = {
+  'large-cap': 40,
+  'mid-cap': 20,
+  'small-cap': 15,
+  gold: 10,
+  other: 15,
+};
+
 function mergeBucketsById(base: FundBucket[], incoming?: FundBucket[]): FundBucket[] {
   if (!incoming?.length) return base;
   const byId = new Map(base.map((bucket) => [bucket.id, bucket]));
   for (const bucket of incoming) byId.set(bucket.id, { ...(byId.get(bucket.id) ?? bucket), ...bucket });
-  return Array.from(byId.values());
+  const merged = Array.from(byId.values());
+  // All-zero targets = never customized (legacy default): seed sane defaults
+  // so allocation drift is available instead of permanently unavailable.
+  if (merged.every((bucket) => bucket.targetPercent === 0)) {
+    return merged.map((bucket) => ({
+      ...bucket,
+      targetPercent: DEFAULT_BUCKET_TARGETS[bucket.id] ?? bucket.targetPercent,
+    }));
+  }
+  return merged;
 }
 
 /** Top-level keys accepted in persisted portfolio data (allowlist). */
@@ -345,6 +387,7 @@ export const PERSISTED_STATE_KEYS = [
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
   'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+  'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories',
 ] as const;
 
 const finiteNumberSchema = z.number();
@@ -358,12 +401,75 @@ const profileSchema = z.strictObject({
   name: z.string(), dateOfBirth: z.string().optional(), age: finiteNumberSchema,
   taxSlabRate: finiteNumberSchema.optional(), annualExpenses: finiteNumberSchema,
   fiTarget: finiteNumberSchema, monthlyIncome: finiteNumberSchema,
+  notificationsEnabled: exactOptional(z.boolean()),
+  assumptions: exactOptional(z.strictObject({
+    expectedReturn: exactOptional(finiteNumberSchema.min(-0.5).max(1)),
+    inflation: exactOptional(finiteNumberSchema.min(-0.5).max(1)),
+    withdrawalRate: exactOptional(finiteNumberSchema.min(0.001).max(1)),
+    sipStepUp: exactOptional(finiteNumberSchema.min(-0.5).max(1)),
+  })),
 });
+const dateOnlySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => Number.isFinite(Date.parse(`${value}T00:00:00Z`)));
 const holdingMapSchema = z.record(z.string(), z.strictObject({
   amount: finiteNumberSchema,
   currency: z.string(),
   earlyRedemptionPenaltyRate: exactOptional(finiteNumberSchema.min(0).max(1)),
+  bank: exactOptional(z.string().max(100)),
+  ratePercent: exactOptional(finiteNumberSchema.min(0).max(100)),
+  maturityDate: exactOptional(dateOnlySchema),
+  startDate: exactOptional(dateOnlySchema),
+  compoundingPerYear: exactOptional(finiteNumberSchema.min(0).max(365)),
 }));
+const rdMapSchema = maxEntries(z.record(z.string(), z.strictObject({
+  bank: z.string().max(100),
+  monthlyAmount: finiteNumberSchema.min(0),
+  ratePercent: finiteNumberSchema.min(0).max(100),
+  startDate: dateOnlySchema,
+  maturityDate: dateOnlySchema,
+  monthsPaid: exactOptional(finiteNumberSchema.min(0).max(1200)),
+})), 50);
+const goldSchema = z.strictObject({
+  sgb: z.array(z.strictObject({
+    tranche: z.string().min(1).max(100),
+    grams: finiteNumberSchema.min(0),
+    purchasePricePerGram: finiteNumberSchema.min(0),
+    issueDate: dateOnlySchema,
+    maturityDate: dateOnlySchema,
+  })).max(50),
+  physical: z.array(z.strictObject({
+    kind: z.enum(['coin', 'bar', 'jewellery', 'other']),
+    grams: finiteNumberSchema.min(0),
+    purityKarat: finiteNumberSchema.min(0).max(24),
+    purchasePrice: exactOptional(finiteNumberSchema.min(0)),
+    storageLocation: exactOptional(z.string().max(200)),
+    photoUrl: exactOptional(z.string().max(2000)),
+    label: exactOptional(z.string().max(200)),
+  })).max(100),
+});
+const govSchemeSchema = z.strictObject({
+  scheme: z.enum(['PPF', 'SSY', 'NSC', 'MIS', 'other']),
+  balance: finiteNumberSchema.min(0),
+  ratePercent: exactOptional(finiteNumberSchema.min(0).max(100)),
+  startDate: exactOptional(dateOnlySchema),
+  maturityDate: exactOptional(dateOnlySchema),
+  annualDeposit: exactOptional(finiteNumberSchema.min(0)),
+});
+const retirementAccountSchema = z.strictObject({
+  kind: z.enum(['EPF', 'VPF', 'NPS', 'other']),
+  label: z.string().min(1).max(200),
+  balance: finiteNumberSchema.min(0),
+  monthlyContribution: exactOptional(finiteNumberSchema.min(0)),
+  ratePercent: exactOptional(finiteNumberSchema.min(0).max(100)),
+  startDate: exactOptional(dateOnlySchema),
+});
+const realtySchema = z.strictObject({
+  name: z.string().min(1).max(200),
+  kind: z.enum(['plot', 'flat', 'house', 'commercial', 'farmland', 'other']),
+  purchasePrice: finiteNumberSchema.min(0),
+  purchaseDate: exactOptional(dateOnlySchema),
+  currentValue: finiteNumberSchema.min(0),
+  city: exactOptional(z.string().max(100)),
+});
 const otherHoldingMapSchema = z.record(z.string(), z.strictObject({
   name: z.string().min(1).refine((name) => name.trim().length > 0 && name.length <= 200),
   amount: finiteNumberSchema.min(0),
@@ -442,7 +548,20 @@ const persistedPortfolioShape = {
   bonds: exactOptional(holdingMapSchema), otherHoldings: exactOptional(otherHoldingMapSchema),
   liabilities: exactOptional(maxEntries(z.record(z.string(), z.strictObject({
     name: z.string().max(100), amount: finiteNumberSchema.min(0),
+    principal: exactOptional(finiteNumberSchema.min(0)),
+    annualRatePercent: exactOptional(finiteNumberSchema.min(0).max(100)),
+    emiAmount: exactOptional(finiteNumberSchema.min(0)),
+    tenureMonths: exactOptional(finiteNumberSchema.min(0).max(1200)),
+    startDate: exactOptional(dateOnlySchema),
+    dueDay: exactOptional(finiteNumberSchema.min(1).max(28)),
   })), 50)),
+  rd: exactOptional(rdMapSchema),
+  gold: exactOptional(goldSchema),
+  govSchemes: exactOptional(z.array(govSchemeSchema).max(50)),
+  retirementAccounts: exactOptional(z.array(retirementAccountSchema).max(50)),
+  realty: exactOptional(z.array(realtySchema).max(50)),
+  budgets: exactOptional(maxEntries(z.record(z.string().max(100), finiteNumberSchema.min(0)), 50)),
+  expenseCategories: exactOptional(z.array(z.string().min(1).max(100)).max(50)),
   demat: exactOptional(dematMapSchema), nav: exactOptional(navMapSchema), niftyHigh: exactOptional(finiteNumberSchema),
   niftyData: exactOptional(z.strictObject({
     level: finiteNumberSchema, high52w: finiteNumberSchema, timestamp: timestampSchema, source: z.string(),
@@ -459,7 +578,7 @@ const persistedPortfolioShape = {
   fundBuckets: exactOptional(z.array(fundBucketSchema).max(10)),
   watchdogRules: exactOptional(z.array(fundWatchdogRuleSchema).max(50)),
   swpSchedule: exactOptional(z.strictObject({ enabled: z.boolean(), startDate: z.string(), monthlyAmount: finiteNumberSchema, rate: finiteNumberSchema, autoExecute: z.boolean().default(false) })),
-  taxCalendar: exactOptional(z.strictObject({ lastLTCGHarvestDate: z.string(), lastHarvestedAmount: finiteNumberSchema, harvestTarget: finiteNumberSchema })),
+  taxCalendar: exactOptional(z.strictObject({ lastLTCGHarvestDate: z.string(), lastHarvestedAmount: finiteNumberSchema, harvestTarget: finiteNumberSchema, epfAnnualContribution: exactOptional(finiteNumberSchema.min(0)) })),
   expenses: exactOptional(z.array(z.strictObject({ date: z.string(), category: z.string(), amount: finiteNumberSchema, linkedToSWP: z.boolean(), idempotencyKey: z.string().optional() }))),
   transactionLedger: exactOptional(z.strictObject({
     schemaVersion: z.literal(1), revision: z.number().int().nonnegative(),
@@ -509,6 +628,11 @@ const persistedPortfolioShape = {
       valuationAsOf: z.string().optional(), fxToInr: equityNumberSchema.positive().optional(),
       fxAsOf: z.string().optional(), taxRate: finiteNumberSchema.min(0).max(1).optional(),
       grantDate: z.string().optional(), vestingDate: z.string().optional(),
+      sharePlan: z.strictObject({
+        salaryPercent: finiteNumberSchema.min(0).max(100).optional(),
+        dividendPerShare: finiteNumberSchema.min(0).optional(),
+        dividendCurrency: z.string().max(10).optional(),
+      }).optional(),
     })).max(1).refine((grants) => new Set(grants.map((grant) => grant.id)).size === grants.length, {
       message: 'Employee-equity grant IDs must be unique.',
     }).optional(),
@@ -621,6 +745,13 @@ export function initializeState(): FireOSState {
     otherHoldings: {},
     liabilities: {},
     demat: {},
+    rd: {},
+    gold: { sgb: [], physical: [] },
+    govSchemes: [],
+    retirementAccounts: [],
+    realty: [],
+    budgets: {},
+    expenseCategories: [],
 
     // API cache and defaults
     nav: {},
@@ -633,8 +764,13 @@ export function initializeState(): FireOSState {
     // Planning goals (general, user-defined)
     goals: [],
 
-    // User-owned fund buckets (labels + targets; targets start unset)
-    fundBuckets: DEFAULT_FUND_BUCKETS.map((bucket) => ({ ...bucket })),
+    // User-owned fund buckets. Targets seed to a sane default allocation so
+    // drift analysis works out of the box; all-zero persisted targets (never
+    // customized) re-seed at the normalize boundary below.
+    fundBuckets: DEFAULT_FUND_BUCKETS.map((bucket) => ({
+      ...bucket,
+      targetPercent: DEFAULT_BUCKET_TARGETS[bucket.id] ?? bucket.targetPercent,
+    })),
 
     // Fund watchdog rules (none by default)
     watchdogRules: [],
@@ -777,6 +913,13 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
     ...(incoming.bonds && { bonds: { ...existing.bonds, ...incoming.bonds } }),
     ...(incoming.demat && { demat: { ...existing.demat, ...incoming.demat } }),
     ...(incoming.liabilities && { liabilities: { ...existing.liabilities, ...incoming.liabilities } }),
+    ...(incoming.rd && { rd: { ...existing.rd, ...incoming.rd } }),
+    ...(incoming.gold && { gold: incoming.gold }),
+    ...(incoming.govSchemes && { govSchemes: incoming.govSchemes }),
+    ...(incoming.retirementAccounts && { retirementAccounts: incoming.retirementAccounts }),
+    ...(incoming.realty && { realty: incoming.realty }),
+    ...(incoming.budgets && { budgets: { ...existing.budgets, ...incoming.budgets } }),
+    ...(incoming.expenseCategories && { expenseCategories: incoming.expenseCategories }),
     ...(incoming.nav && { nav: { ...existing.nav, ...incoming.nav } }),
     ...(incoming.niftyHigh && { niftyHigh: incoming.niftyHigh }),
     ...(incoming.niftyData !== undefined && { niftyData: incoming.niftyData }),

@@ -6,13 +6,16 @@ test('every route resolves on a cold load and keeps its container id and active 
   page,
 }) => {
   for (const section of SECTIONS) {
-    const path = section === 'profile' ? '/' : `/${section}`;
+    const path = `/${section}`;
     await page.goto(path);
-    await expect(page).toHaveURL(new RegExp(`${path === '/' ? '/' : `${path}$`}`));
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
     const container = page.locator(`#${section}`);
     await expect(container).toBeVisible();
     await expect(container).toHaveClass(/active/);
   }
+  // Landing: `/` resolves to the dashboard.
+  await page.goto('/');
+  await expect(page.locator('#dashboard')).toBeVisible();
 });
 
 test('a migrated route leaves no active legacy container underneath it', async ({ page }) => {
@@ -28,12 +31,12 @@ test('a migrated route leaves no active legacy container underneath it', async (
 });
 
 test('marks routes not yet migrated without claiming their container id', async ({ page }) => {
-  await page.goto('/esop');
-  // The legacy compat bridge still owns #esop and its `active` class; React must
+  await page.goto('/calculators');
+  // The legacy compat bridge still owns #calculators and its `active` class; React must
   // not render a second element with the same id.
-  await expect(page.locator('[data-route="esop"]')).toHaveAttribute(
+  await expect(page.locator('[data-route="calculators"]')).toHaveAttribute(
     'data-migration-state',
     'placeholder',
   );
-  await expect(page.locator('#esop')).toHaveCount(1);
+  await expect(page.locator('#calculators')).toHaveCount(1);
 });

@@ -36,6 +36,8 @@ export {
   setCachedNAV,
   getNAVCacheMap,
   initializeNAVCache,
+  searchSchemes,
+  type SchemeSearchResult,
 } from './mfapi';
 
 export {
@@ -62,6 +64,13 @@ export {
   type CrashAlert,
   type CrashAlertParams,
 } from './nifty-monitor';
+
+export {
+  fetchGoldSpot,
+  getCachedGoldSpot,
+  setCachedGoldSpot,
+  type GoldSpot,
+} from './gold';
 
 import { NAV_HISTORY_MAX_POINTS, fetchNAVHistory as fetchNAVHistoryFromProvider } from './mfapi';
 import { NIFTY_HISTORY_MAX_POINTS, fetchNiftyHistory as fetchNiftyHistoryFromProvider } from './nifty';

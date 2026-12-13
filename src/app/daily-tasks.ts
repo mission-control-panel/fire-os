@@ -2,6 +2,7 @@ import type { FireOSState } from '../types/state';
 import type { ToastType } from '../modules/ui/Toast';
 import { totalNetWorth } from '../modules/dashboard/kpis';
 import { checkNewMilestones } from '../modules/plan/milestones';
+import { generateReminders } from '../modules/plan/reminders';
 
 /** Side effects the daily runner needs from the app shell. */
 export interface DailyTaskDeps {
@@ -30,6 +31,19 @@ export function createDailyTaskRunner(deps: DailyTaskDeps): (state: FireOSState)
           state.netWorthHistory.sort((a, b) => a.date.localeCompare(b.date));
           stateChanged = true;
         }
+      }
+
+      // Opt-in browser notifications (app-open only; no server push sender).
+      if (state.profile.notificationsEnabled && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        try {
+          const overdue = generateReminders(state).filter((r) => r.priority === 'overdue').slice(0, 3);
+          for (const reminder of overdue) {
+            new Notification('FIRE OS reminder', { body: `${reminder.title} (${reminder.dueDate})` });
+          }
+          if (nw.valuation.hasUnknownValues && nw.valuation.staleHoldings > 0) {
+            new Notification('FIRE OS', { body: `${nw.valuation.staleHoldings} holding(s) have stale prices — refresh valuations in Dashboard.` });
+          }
+        } catch { /* notifications are best-effort */ }
       }
 
       // Milestones check

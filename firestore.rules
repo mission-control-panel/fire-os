@@ -199,11 +199,21 @@ function validWatchdogRules(value) {
           'nav', 'niftyHigh', 'niftyData', 'currencyRates', 'eurInr', 'eurInrData',
           'alphaTrackerData', 'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar',
           'expenses', 'transactionLedger', 'netWorthHistory', 'completedActions', 'achievedMilestones',
-          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports'
+          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+          'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories'
         ])
         && (!('profile' in data) || validProfile(data.profile))
         && (!('currencyRates' in data) || isBoundedMap(data.currencyRates, 200))
         && (!('liabilities' in data) || isBoundedMap(data.liabilities, 50))
+        && (!('rd' in data) || isBoundedMap(data.rd, 50))
+        && (!('budgets' in data) || isBoundedMap(data.budgets, 50))
+        && (!('govSchemes' in data) || isBoundedList(data.govSchemes, 50))
+        && (!('retirementAccounts' in data) || isBoundedList(data.retirementAccounts, 50))
+        && (!('realty' in data) || isBoundedList(data.realty, 50))
+        && (!('expenseCategories' in data) || isBoundedList(data.expenseCategories, 50))
+        && (!('gold' in data) || (data.gold is map && data.gold.keys().hasOnly(['sgb', 'physical'])
+          && (!('sgb' in data.gold) || isBoundedList(data.gold.sgb, 50))
+          && (!('physical' in data.gold) || isBoundedList(data.gold.physical, 100))))
         && (!('otherHoldings' in data) || isBoundedMap(data.otherHoldings, 200))
         && (!('goals' in data) || isBoundedList(data.goals, 50))
         && (!('fundBuckets' in data) || isBoundedList(data.fundBuckets, 10))

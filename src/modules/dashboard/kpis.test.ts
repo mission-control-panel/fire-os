@@ -319,7 +319,22 @@ describe('truthful valuation coverage', () => {
     expect(result.netWorth).toBe(1250);
     expect(result.valuation).toMatchObject({ pricedHoldings: 1, unpricedHoldings: 0, hasUnknownValues: true });
     expect(result.valuation.sources[0]).toMatchObject({ status: 'stale', source: 'fixture' });
-    expect(sipStatus(state).totalPL).toBeNull();
+    // Partial coverage: stale-but-valued fund contributes P&L (coverage labels it).
+    expect(sipStatus(state).totalPL).not.toBeNull();
+  });
+
+  it('computes total P&L over priced funds when another fund is unpriced', () => {
+    const state = initializeState();
+    state.sip = {
+      priced: { name: 'Priced', schemeCode: 'priced', units: 10, startDate: '2025-01', monthlyAmount: 1000, costBasis: 1000 },
+      missing: { name: 'Missing', schemeCode: 'missing', units: 10, startDate: '2025-01', monthlyAmount: 1000, costBasis: 1000 },
+    };
+    state.nav = {
+      priced: { schemeCode: 'priced', nav: 200, timestamp: new Date().toISOString(), ttl: 3_600_000 },
+    };
+    const result = sipStatus(state);
+    expect(result.totalPL).toBe(1000);
+    expect(result.valuation.coveragePercent).toBe(50);
   });
 
   it('counts an explicit zero valuation as priced rather than missing', () => {

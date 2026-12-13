@@ -14,11 +14,11 @@ export interface MergeResult {
 
 const SECTION_FIELDS: Record<PortfolioSection, Array<keyof PersistedPortfolioData>> = {
   profile: ['profile'],
-  holdings: ['mf', 'fd', 'epf', 'sip', 'esop', 'bonds', 'otherHoldings', 'demat'],
+  holdings: ['mf', 'fd', 'epf', 'sip', 'esop', 'bonds', 'otherHoldings', 'demat', 'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty'],
   planning: [
     'goals',
     'fundBuckets',
-    'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses',
+    'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'budgets', 'expenseCategories',
     'netWorthHistory', 'completedActions', 'achievedMilestones', 'transactionLedger', 'casImports',
   ],
   insurance: ['insurance'],

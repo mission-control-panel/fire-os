@@ -25,6 +25,12 @@ export interface BootstrapDependencies {
   createReactMount: (container: HTMLElement) => void;
   /** Current session kind. Defaults to `'guest'`. */
   resolveMode?: () => SessionMode;
+  /**
+   * Resolves when the first auth session has fully handled (scope loaded).
+   * Awaited before resolving so React never paints the empty guest shell.
+   * Rejection is swallowed — a failed session load still mounts (guest UI).
+   */
+  waitForSession?: () => Promise<void>;
 }
 
 export function createBootstrap(
@@ -32,9 +38,13 @@ export function createBootstrap(
 ): () => Promise<AppBootstrapResult> {
   return async () => {
     deps.startAuthSession();
-    // Yield so session resolution callbacks registered by startAuthSession can run
-    // before the mode is read.
-    await Promise.resolve();
+    if (deps.waitForSession) {
+      await deps.waitForSession().catch(() => undefined);
+    } else {
+      // Yield so session resolution callbacks registered by startAuthSession can run
+      // before the mode is read.
+      await Promise.resolve();
+    }
 
     const mode = deps.resolveMode?.() ?? 'guest';
     let mounted = false;

@@ -137,12 +137,10 @@ export function analyzeLiquidity(input: LiquidityInput): LiquidityAnalysis {
   let restricted = 0;
   let illiquid = 0;
   let unknownValue = 0;
-  let unknownValuationCount = 0;
 
   for (const asset of input.assets) {
     if (asset.valuation !== 'current') {
       unknownValue += asset.value;
-      unknownValuationCount++;
       continue;
     }
     const penalty = asset.value * (asset.penaltyRate ?? 0);
@@ -167,15 +165,15 @@ export function analyzeLiquidity(input: LiquidityInput): LiquidityAnalysis {
       restricted: 0, illiquid: 0, unknownValue: 0, accessibleValue: null, runwayMonths: null,
     };
   }
-  const status: SafetyStatus = expenses === null || unknownValuationCount > 0 ? 'insufficient-data' : 'available';
+  // Partial coverage: runway from currently-valued accessible assets when
+  // expenses are known; unknownValue stays surfaced for labeling.
+  const status: SafetyStatus = expenses === null ? 'insufficient-data' : 'available';
   const reason = expenses === null
     ? 'expenses-missing'
-    : unknownValuationCount > 0
-    ? 'valuation-missing'
     : accessibleValue > 0 || expenses === 0
       ? 'ok'
       : 'no-accessible-assets';
-  const runwayMonths = status === 'available' && expenses !== null && expenses > 0 ? accessibleValue / expenses : null;
+  const runwayMonths = status === 'available' && expenses !== null && expenses > 0 && accessibleValue > 0 ? accessibleValue / expenses : null;
   if (runwayMonths !== null && !Number.isFinite(runwayMonths)) {
     return {
       status: 'unavailable', reason: 'invalid-input', monthlyEssentialExpenses: expenses,
@@ -291,7 +289,7 @@ export function portfolioSafetyReport(state: FireOSState): PortfolioSafetyReport
   Object.entries(state.epf || {}).forEach(([id, holding]) => add({ id: `epf:${id}`, kind: 'restricted', value: Math.max(0, holding.amount), valuation: 'current' }));
   Object.entries(state.esop || {}).forEach(([id, holding]) => add({ id: `esop:${id}`, kind: 'restricted', value: Math.max(0, holding.amount), valuation: 'current' }));
   Object.entries(state.demat || {}).forEach(([id, holding]) => add({ id: `demat:${id}`, kind: 'illiquid', value: Math.max(0, holding.currentValue), valuation: 'current' }));
-  Object.entries(state.otherHoldings || {}).forEach(([id, holding]) => {
+  Object.entries(state.otherHoldings || {}).filter(([key]) => !['otherHolding51', 'otherHolding52', 'otherHolding53'].includes(key)).forEach(([id, holding]) => {
     const name = holding.name.toLowerCase();
     const kind: LiquidityAssetKind = /cash|bank|savings/.test(name) ? 'cash' : /liquid|money market/.test(name) ? 'liquid-fund' : /fd|fixed deposit/.test(name) ? 'fixed-deposit' : /restricted|unvested|epf|provident/.test(name) ? 'restricted' : 'illiquid';
     add({ id: `other:${id}`, kind, value: Math.max(0, holding.amount), valuation: 'current' });

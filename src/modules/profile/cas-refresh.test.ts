@@ -25,7 +25,7 @@ const result: CASParseResult = {
   asOnDate: '2026-09-30',
   investor: { name: 'T', pan: '', email: '', mobile: '' },
   holdings: [{
-    type: 'soa', identifier: '1', schemeName: 'Parag Parikh Flexi Cap', investedValue: 500000,
+    type: 'soa', identifier: '1', schemeName: 'Parag Parikh Flexi Cap', schemeCode: '', investedValue: 500000,
     balanceUnits: 1200, navDate: '2026-09-30', nav: 420, marketValue: 504000, gainLossAbs: 0, gainLossPct: 0,
   }],
 };

@@ -26,6 +26,24 @@ export function buildPortfolioCsv(state: FireOSState): string {
       rows.push([category, name, '', '', '', holding.amount, holding.currency]);
     }
   }
+  for (const [name, deposit] of Object.entries(state.rd ?? {})) {
+    rows.push(['RD', deposit.bank || name, '', deposit.monthlyAmount, '', '', 'INR']);
+  }
+  for (const sgb of state.gold?.sgb ?? []) {
+    rows.push(['SGB', sgb.tranche, sgb.grams, '', '', sgb.grams * sgb.purchasePricePerGram, 'INR']);
+  }
+  for (const item of state.gold?.physical ?? []) {
+    rows.push(['Physical gold', item.label || item.kind, item.grams, '', '', item.purchasePrice ?? '', 'INR']);
+  }
+  for (const scheme of state.govSchemes ?? []) {
+    rows.push(['Gov scheme', scheme.scheme, '', '', '', scheme.balance, 'INR']);
+  }
+  for (const account of state.retirementAccounts ?? []) {
+    rows.push(['Retirement account', account.label, '', account.monthlyContribution ?? '', '', account.balance, 'INR']);
+  }
+  for (const property of state.realty ?? []) {
+    rows.push(['Real estate', property.name, '', '', '', property.currentValue, 'INR']);
+  }
   for (const holding of Object.values(state.otherHoldings)) {
     rows.push(['Other', holding.name, '', '', '', holding.amount, 'INR']);
   }

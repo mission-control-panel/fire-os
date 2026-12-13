@@ -142,7 +142,7 @@ const MARKET_MAX_UPSTREAM_BYTES = 2_000_000;
 const YAHOO_USER_AGENT =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36';
 const NIFTY_HISTORY_MAX_POINTS = 1260;
-const MARKET_TTL_SECONDS = { nifty: 3600, currency: 86400, quote: 900, nav: 4 * 3600 } as const;
+const MARKET_TTL_SECONDS = { nifty: 3600, currency: 86400, quote: 900, nav: 4 * 3600, gold: 900 } as const;
 // api.mfapi.in sends no Access-Control-Allow-Origin, so browsers cannot call it
 // directly (verified live 2026-12-11, local + production origins). Proxy it the
 // same way as Yahoo above; the payload shape passes through unchanged.
@@ -258,6 +258,45 @@ async function loadNav(schemeCode: string): Promise<{ source: string; data: Reco
   return { source: 'api.mfapi.in', data: payload as Record<string, unknown> };
 }
 
+async function loadSchemeSearch(query: string): Promise<{ source: string; data: Record<string, unknown> }> {
+  const response = await fetch(`${MFAPI_BASE}/search?q=${encodeURIComponent(query)}`, {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(MFAPI_TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`MFAPI returned HTTP ${response.status}`);
+  const text = await response.text();
+  if (text.length > MARKET_MAX_UPSTREAM_BYTES) throw new Error('MFAPI response too large');
+  const payload = JSON.parse(text) as unknown;
+  if (!Array.isArray(payload)) throw new Error('unexpected MFAPI search payload');
+  const results = payload
+    .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
+    .map((row) => ({
+      schemeCode: String(row.schemeCode ?? row.scheme_code ?? ''),
+      schemeName: String(row.schemeName ?? row.scheme_name ?? ''),
+    }))
+    .filter((row) => row.schemeCode && row.schemeName)
+    .slice(0, 20);
+  return { source: 'api.mfapi.in', data: { results } as unknown as Record<string, unknown> };
+}
+
+async function loadGold(): Promise<{ source: string; data: Record<string, unknown> }> {
+  // Gold spot (GC=F, USD/troy oz) + USD/INR in one payload so the browser
+  // never needs a second FX call to price grams in INR.
+  const [goldResult, fxResult] = await Promise.all([
+    yahooResult(await fetchYahooJson('GC%3DF?interval=1d&range=1d')),
+    yahooResult(await fetchYahooJson('USDINR%3DX?interval=1d&range=1d')),
+  ]);
+  const spotUsdPerOz = finitePositive(goldResult?.meta?.regularMarketPrice);
+  const usdInr = finitePositive(fxResult?.meta?.regularMarketPrice);
+  if (spotUsdPerOz === null || usdInr === null) throw new Error('no gold spot or USD/INR rate');
+  const inrPerGram24k = (spotUsdPerOz * usdInr) / 31.1034768;
+  if (!Number.isFinite(inrPerGram24k) || inrPerGram24k <= 0) throw new Error('invalid gold INR/gram');
+  return {
+    source: 'Yahoo Finance (GC=F spot + USD/INR)',
+    data: { spotUsdPerOz, usdInr, inrPerGram24k, inrPerGram22k: inrPerGram24k * (22 / 24) },
+  };
+}
+
 async function loadQuote(symbol: string): Promise<{ source: string; data: Record<string, unknown> }> {
   const result = yahooResult(await fetchYahooJson(`${encodeURIComponent(symbol)}?interval=1d&range=1d`));
   const price = finitePositive(result?.meta?.regularMarketPrice);
@@ -360,6 +399,16 @@ async function handleMarket(request: Request, env: Env, url: URL): Promise<Respo
         return json({ error: 'schemeCode must be numeric' }, 400, request, env);
       }
       return json(await serveMarket(url, cache, MARKET_TTL_SECONDS.nav, () => loadNav(schemeCode)), 200, request, env);
+    }
+    if (url.pathname === '/api/market/schemes/search') {
+      const q = (url.searchParams.get('q') || '').trim();
+      if (!q || q.length > 100) {
+        return json({ error: 'q must be 1-100 characters' }, 400, request, env);
+      }
+      return json(await serveMarket(url, cache, MARKET_TTL_SECONDS.currency, () => loadSchemeSearch(q)), 200, request, env);
+    }
+    if (url.pathname === '/api/market/gold') {
+      return json(await serveMarket(url, cache, MARKET_TTL_SECONDS.gold, loadGold), 200, request, env);
     }
     if (url.pathname === '/api/market/quote') {
       const symbol = (url.searchParams.get('symbol') || '').trim();

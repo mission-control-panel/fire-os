@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 const ROUTES = [
-  ['/', 'Profile'],
+  ['/', 'Dashboard'],
+  ['/profile', 'Profile'],
   ['/dashboard', 'Dashboard'],
   ['/plan', 'Plan'],
   ['/esop', 'ESOP'],

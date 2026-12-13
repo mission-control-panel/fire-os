@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectRetirement, summarizeRetirementCorpus, type RetirementAsset } from './retirement-engine';
+import { projectDefaultRetirement, projectRetirement, summarizeRetirementCorpus, type RetirementAsset } from './retirement-engine';
 
 const assets: RetirementAsset[] = [
   { id: 'funds', value: 1_000_000, classification: 'investable' },
@@ -53,6 +53,22 @@ describe('retirement engine', () => {
     expect(result.status).toBe('unavailable');
     expect(result.reason).toBe('zero-target');
     expect(result.projectedCorpusAtRetirement).toBeNull();
+  });
+
+  it('keeps computed projection with partial data instead of masking to unavailable', () => {
+    const result = projectDefaultRetirement({
+      mf: 0, sip: 500_000, fd: 200_000, epf: 0, esop: 0, bonds: 0, demat: 0, otherHoldings: 0,
+      liabilities: 0,
+      currentAge: 30,
+      annualExpenses: 300_000,
+      monthlyContribution: 25_000,
+      taxRate: 0.3,
+      dataComplete: false,
+    });
+    expect(result.status).not.toBe('unavailable');
+    expect(result.uncertainty).toBe('insufficient-data');
+    expect(result.reason).toBe('missing-market-data');
+    expect(result.requiredCorpusAtRetirement).not.toBeNull();
   });
 
   it('includes debt in net worth but not as a negative eligible corpus', () => {

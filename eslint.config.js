@@ -15,6 +15,8 @@ export default tseslint.config(
       '.opencode/**',
       // Installed agent hooks (gitignored under .github/modernize).
       '.github/modernize/**',
+      // Local reference clone (gitignored; never project source).
+      '.reference/**',
     ],
   },
   eslint.configs.recommended,

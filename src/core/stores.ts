@@ -47,6 +47,13 @@ export const marketRefreshStatusStore = atom<MarketRefreshStatus>('idle');
  */
 export const crashAlertStore = atom<CrashAlert | null>(null);
 
+/**
+ * True once the first auth session has fully resolved (guest scope loaded or
+ * authenticated portfolio loaded/merged). React gates its first paint on this
+ * via the bootstrap seam so cold loads never flash the empty guest shell.
+ */
+export const sessionReadyStore = atom(false);
+
 /** Publish a save invalidation after the local write completes. */
 export function notifyPortfolioSaved(): void {
   portfolioSavedStore.set(portfolioSavedStore.get() + 1);

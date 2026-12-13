@@ -6,12 +6,18 @@ import { ROUTE_META } from './routes/route-meta';
 import { DashboardRoute } from './routes/dashboard';
 import { GoalsRoute } from './routes/goals-wizard';
 import { PortfolioWorkspaceRoute } from './routes/portfolio';
+import { PlanRoute } from './routes/plan';
+import { InsuranceRoute } from './routes/insurance';
+import { EsopRoute } from './routes/esop';
 
 /** Routes whose React implementation owns the container id (migrated). */
 const MIGRATED_ROUTES: Record<string, ReactNode> = {
   dashboard: <DashboardRoute />,
   goals: <GoalsRoute />,
   portfolio: <PortfolioWorkspaceRoute />,
+  plan: <PlanRoute />,
+  insurance: <InsuranceRoute />,
+  esop: <EsopRoute />,
 };
 
 /**
@@ -33,8 +39,8 @@ const children = ROUTE_META.flatMap((meta) => {
   const relative = meta.path === '/' ? [] : [meta.path.slice(1)];
   const aliasPaths = (meta.aliases ?? []).map((path) => path.slice(1));
   const paths = meta.path === '/' ? ['', ...aliasPaths] : [...relative, ...aliasPaths];
-  return paths.map((path, index) => ({
-    ...(path === '' && index === 0 ? { index: true } : { path }),
+  return paths.map((path) => ({
+    ...(path === '' ? { index: true } : { path }),
     element,
   }));
 });

@@ -108,6 +108,11 @@ const HOLDING_KEYS = [
   'bonds',
   'otherHoldings',
   'demat',
+  'rd',
+  'gold',
+  'govSchemes',
+  'retirementAccounts',
+  'realty',
 ] as const;
 
 const NIFTY_FRESHNESS_MS = 60 * 60 * 1000;
@@ -160,7 +165,11 @@ export function buildContextSummary(
   const exactHoldings: Record<string, number> = {};
 
   for (const key of HOLDING_KEYS) {
-    const count = Object.keys(state[key] ?? {}).length;
+    const raw = state[key] as unknown;
+    const count = key === 'gold'
+      ? ((raw as { sgb?: unknown[]; physical?: unknown[] } | undefined)?.sgb?.length ?? 0)
+        + ((raw as { sgb?: unknown[]; physical?: unknown[] } | undefined)?.physical?.length ?? 0)
+      : Array.isArray(raw) ? raw.length : Object.keys(raw ?? {}).length;
     const value = breakdown[key as keyof typeof breakdown] ?? 0;
     holdingsSummary[key] = { count, totalRange: bucketBalance(value) };
     if (sendExact) exactHoldings[key] = value;

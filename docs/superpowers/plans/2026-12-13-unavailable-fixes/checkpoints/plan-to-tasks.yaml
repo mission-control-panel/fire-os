@@ -1,0 +1,155 @@
+# Plan-to-Tasks Traceability Checkpoint
+metadata:
+  generated: "2026-12-13"
+  source_plan: "docs/superpowers/plans/2026-12-13-unavailable-fixes/plan.md"
+  target_tasks: "docs/superpowers/plans/2026-12-13-unavailable-fixes/plan.md#tasks"
+summary:
+  total_plan_items: 12
+  covered_plan_items: 12
+  missing_plan_items: 0
+  coverage_percentage: 100.0
+  total_tasks_generated: 21
+  orphan_tasks: 0
+phases:
+  - phase_id: "Phase-1"
+    phase_name: "Batch A — Scheme-code plumbing"
+    items:
+      - item_id: "1.1"
+        description: "Parser scheme token"
+        tasks: [{ task_id: "T001", description: "schemeCode on CASHolding + extraction" }, { task_id: "T006", description: "Parser unit tests" }]
+        notes: ""
+      - item_id: "1.2"
+        description: "planCasImport propagation"
+        tasks: [{ task_id: "T002", description: "Both branches set schemeCode" }, { task_id: "T006", description: "Import unit tests" }]
+        notes: ""
+      - item_id: "1.3"
+        description: "Worker search proxy"
+        tasks: [{ task_id: "T003", description: "GET /api/market/schemes/search" }]
+        notes: ""
+      - item_id: "1.4"
+        description: "searchSchemes client"
+        tasks: [{ task_id: "T004", description: "mfapi.searchSchemes" }]
+        notes: ""
+      - item_id: "1.5"
+        description: "Profile lookup UI + warning"
+        tasks: [{ task_id: "T005", description: "Datalist lookup + save warning" }]
+        notes: ""
+  - phase_id: "Phase-2"
+    phase_name: "Batch B — Partial-coverage engines"
+    items:
+      - item_id: "2.1"
+        description: "Retirement partial coverage"
+        tasks: [{ task_id: "T007", description: "Remove masking" }, { task_id: "T011", description: "Engine tests" }]
+        notes: ""
+      - item_id: "2.2"
+        description: "Partial liquidity"
+        tasks: [{ task_id: "T008", description: "Runway on current assets" }, { task_id: "T011", description: "Engine tests" }]
+        notes: ""
+      - item_id: "2.3"
+        description: "Partial SIP P&L/XIRR"
+        tasks: [{ task_id: "T009", description: "Priced-subset totals" }, { task_id: "T011", description: "KPI tests" }]
+        notes: ""
+      - item_id: "2.4"
+        description: "Insurance fallback"
+        tasks: [{ task_id: "T010", description: "Accessible-assets fallback" }]
+        notes: ""
+  - phase_id: "Phase-3"
+    phase_name: "Batch C — Hydration race"
+    items:
+      - item_id: "3"
+        description: "Bootstrap awaits session ready"
+        tasks: [{ task_id: "T012", description: "whenReady()" }, { task_id: "T013", description: "Await in bootstrapApp" }, { task_id: "T014", description: "Bootstrap test" }]
+        notes: ""
+  - phase_id: "Phase-4"
+    phase_name: "Batch D — Latent bugs"
+    items:
+      - item_id: "4.1"
+        description: "Safety double-count fix"
+        tasks: [{ task_id: "T015", description: "Exclude core rows" }]
+        notes: "Same file as T008 — sequential"
+      - item_id: "4.2"
+        description: "ESOP live price"
+        tasks: [{ task_id: "T016", description: "Live quote preference" }]
+        notes: ""
+      - item_id: "4.3"
+        description: "Bucket target seed"
+        tasks: [{ task_id: "T017", description: "Seed when all-zero" }]
+        notes: ""
+      - item_id: "4.4"
+        description: "80C persistence"
+        tasks: [{ task_id: "T018", description: "Persisted field + migration" }]
+        notes: ""
+  - phase_id: "Phase-5"
+    phase_name: "Batch E — Deploy + docs"
+    items:
+      - item_id: "5"
+        description: "Deploy + docs + validation"
+        tasks: [{ task_id: "T019", description: "Worker deploy + verify" }, { task_id: "T020", description: "Docs update" }, { task_id: "T021", description: "Full check + live verify" }]
+        notes: ""
+missing_plan_items: []
+orphan_tasks: []
+upstream_trace:
+  - plan_item: "1.1"
+    source_requirements: ["REQ-001"]
+    tasks: ["T001", "T006"]
+    full_trace: "REQ-001 → 1.1 → T001,T006"
+  - plan_item: "1.2"
+    source_requirements: ["REQ-001"]
+    tasks: ["T002", "T006"]
+    full_trace: "REQ-001 → 1.2 → T002,T006"
+  - plan_item: "1.3"
+    source_requirements: ["REQ-002"]
+    tasks: ["T003"]
+    full_trace: "REQ-002 → 1.3 → T003"
+  - plan_item: "1.4"
+    source_requirements: ["REQ-002"]
+    tasks: ["T004"]
+    full_trace: "REQ-002 → 1.4 → T004"
+  - plan_item: "1.5"
+    source_requirements: ["REQ-002", "REQ-003"]
+    tasks: ["T005"]
+    full_trace: "REQ-002,REQ-003 → 1.5 → T005"
+  - plan_item: "2.1"
+    source_requirements: ["REQ-004"]
+    tasks: ["T007", "T011"]
+    full_trace: "REQ-004 → 2.1 → T007,T011"
+  - plan_item: "2.2"
+    source_requirements: ["REQ-005"]
+    tasks: ["T008", "T011"]
+    full_trace: "REQ-005 → 2.2 → T008,T011"
+  - plan_item: "2.3"
+    source_requirements: ["REQ-006"]
+    tasks: ["T009", "T011"]
+    full_trace: "REQ-006 → 2.3 → T009,T011"
+  - plan_item: "2.4"
+    source_requirements: ["REQ-004"]
+    tasks: ["T010"]
+    full_trace: "REQ-004 → 2.4 → T010"
+  - plan_item: "3"
+    source_requirements: ["REQ-007"]
+    tasks: ["T012", "T013", "T014"]
+    full_trace: "REQ-007 → 3 → T012,T013,T014"
+  - plan_item: "4.1"
+    source_requirements: ["REQ-008"]
+    tasks: ["T015"]
+    full_trace: "REQ-008 → 4.1 → T015"
+  - plan_item: "4.2"
+    source_requirements: ["REQ-009"]
+    tasks: ["T016"]
+    full_trace: "REQ-009 → 4.2 → T016"
+  - plan_item: "4.3"
+    source_requirements: ["REQ-010"]
+    tasks: ["T017"]
+    full_trace: "REQ-010 → 4.3 → T017"
+  - plan_item: "4.4"
+    source_requirements: ["REQ-011"]
+    tasks: ["T018"]
+    full_trace: "REQ-011 → 4.4 → T018"
+  - plan_item: "5"
+    source_requirements: ["REQ-012"]
+    tasks: ["T019", "T020", "T021"]
+    full_trace: "REQ-012 → 5 → T019,T020,T021"
+validation:
+  passed: true
+  errors: []
+  warnings: []

@@ -5,6 +5,7 @@ import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../m
 import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
 import { portfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
 import type { FireOSState, Goal } from '../../../types/state';
+import { resolveAssumptions } from '../../../types/portfolio';
 
 const TONE_CLASS = {
   positive: 'text-(--color-accent)',
@@ -103,6 +104,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
     (sum, fund) => sum + (Number.isFinite(fund.monthlyAmount) ? Math.max(0, fund.monthlyAmount) : 0),
     0,
   );
+  const assumptions = resolveAssumptions(state.profile);
   const projection = projectDefaultRetirement({
     ...netWorth.breakdown,
     liabilities: netWorth.liabilities,
@@ -111,6 +113,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
     monthlyContribution,
     taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
     dataComplete: !netWorth.valuation.hasUnknownValues,
+    assumptions,
   });
   const label = projection.status === 'projected'
     ? 'On track under assumptions'
@@ -129,7 +132,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
       <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Retirement outlook</p>
       <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{label}</p>
       <p className="text-sm text-(--color-muted-foreground)">{detail}</p>
-      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • 10% return, 6% inflation, 4% withdrawal</p>
+      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • {Math.round(assumptions.expectedReturn * 100)}% return, {Math.round(assumptions.inflation * 100)}% inflation, {Math.round(assumptions.withdrawalRate * 100)}% withdrawal{projection.uncertainty === 'insufficient-data' ? ' • partial data' : ''}</p>
     </Card>
   );
 }

@@ -41,6 +41,7 @@ describe('CAS import merge', () => {
       type: 'soa',
       identifier: '123456789',
       schemeName: 'Parag Parikh Flexi Cap Direct Growth',
+      schemeCode: '',
       investedValue: 500000,
       balanceUnits: 1200,
       navDate: '2026-09-15',
@@ -81,6 +82,7 @@ describe('CAS import merge', () => {
           type: 'soa',
           identifier: '999',
           schemeName: 'Nippon India Growth Fund',
+          schemeCode: '118778',
           investedValue: 100000,
           balanceUnits: 500,
           navDate: '2026-09-01',
@@ -98,7 +100,34 @@ describe('CAS import merge', () => {
     expect(keys).toContain('sip2');
     expect(plan.sip['sip2'].monthlyAmount).toBe(0);
     expect(plan.sip['sip2'].units).toBe(500);
+    expect(plan.sip['sip2'].schemeCode).toBe('118778');
     expect(plan.added.length).toBe(1);
+  });
+
+  it('fills a blank schemeCode from CAS on match and preserves an existing code', () => {
+    const state = makeState();
+    state.sip.sip1.schemeCode = '';
+    const result: CASParseResult = {
+      asOnDate: '2026-09-30',
+      investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
+      holdings: [
+        {
+          type: 'soa',
+          identifier: '123456789',
+          schemeName: 'Parag Parikh Flexi Cap Direct Growth',
+          schemeCode: '122639',
+          investedValue: 500000,
+          balanceUnits: 1200,
+          navDate: '2026-09-15',
+          nav: 420.5,
+          marketValue: 500000,
+          gainLossAbs: 0,
+          gainLossPct: 0,
+        },
+      ],
+    };
+    const plan = planCasImport({ sip: state.sip, demat: state.demat }, result);
+    expect(plan.sip['sip1'].schemeCode).toBe('122639');
   });
 
   it('does not delete SIPs absent from the statement', () => {
@@ -130,6 +159,7 @@ describe('CAS import merge', () => {
           type: 'demat',
           identifier: 'ACCT-1',
           schemeName: 'Infosys Limited',
+          schemeCode: '',
           investedValue: 50000,
           balanceUnits: 60,
           navDate: '',

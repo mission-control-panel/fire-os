@@ -211,6 +211,15 @@ public CORS proxy or a key compiled into the bundle. Routes accept `GET` (CORS
 | `GET /api/market/currency?from=&to=` | Yahoo `{FROM}{TO}=X` daily | 24h | `from`, `to`, `rate`, `source`, `timestamp`, `stale` |
 | `GET /api/market/quote?symbol=` | Yahoo `{symbol}` daily | 15m | `symbol`, `price`, `currency`, `source`, `timestamp`, `stale` |
 | `GET /api/market/nav/{schemeCode}` | MFAPI `{schemeCode}` full-life passthrough | 4h | MFAPI payload (`status`, `data[]`) plus `source`, `timestamp`, `stale` |
+| `GET /api/market/gold` | Yahoo `GC=F` spot + `USDINR=X` | 15m | `spotUsdPerOz`, `usdInr`, `inrPerGram24k`, `inrPerGram22k`, `source`, `timestamp`, `stale` |
+
+New persisted sections (`rd`, `gold`, `govSchemes`, `retirementAccounts`,
+`realty`, `budgets`, `expenseCategories`) ride the existing Firestore envelope:
+`holdings` section clocks cover rd/gold/govSchemes/retirementAccounts/realty,
+`planning` covers budgets/expenseCategories. Rules allowlist the keys and bound
+map/list sizes; per-item validation lives in the client Zod schema (same
+pattern as `casImports`). Gold in net worth uses purchase-cost value; the live
+spot endpoint prices grams for display via `src/modules/api/gold.ts`.
 
 Each response is cached with the Cache API, keyed by path+query. A fresh hit is
 served directly; an expired hit is served with `stale: true` when the upstream

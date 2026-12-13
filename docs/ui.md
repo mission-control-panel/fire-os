@@ -21,7 +21,8 @@ Nanostores atoms to components through `useSyncExternalStore`, and
 **Sidebar navigation.** Persistent from the `lg` breakpoint up; below it the
 sidebar is an off-canvas drawer driven by a native `<details>` disclosure, so no
 JS state is involved. Exact-match routes use `NavLink`; Profile uses an
-alias-aware `Link` because `/profile` maps to `/`. The active route carries
+alias-aware `Link` because `/` aliases Dashboard (the landing route) and
+`/profile` is the profile form. The active route carries
 `aria-current="page"`. Accessible names are exactly Profile, Dashboard,
 Calculators, Insurance, Plan, Goals, ESOP and Assistant — the e2e specs
 locate several of them by role and name. Every interactive element carries a
@@ -241,8 +242,10 @@ assumption; overdue and missing-input states remain visible.
   withdrawal-sequence risk) with shared assumption inputs; read-only.
 - **Loan Prepay tab:** picks a Profile liability with rate/EMI and shows
   months/interest saved by a one-time prepayment (`src/modules/loans/loan-engine.ts`).
-- **Analytics tab:** concentration/HHI, currency/sector exposure, weighted
-  expense ratio and deterministic fund verdicts over priced MF/SIP holdings.
+- **Analytics:** concentration/HHI, currency/sector exposure, weighted
+  expense ratio and deterministic fund verdicts over priced MF/SIP holdings
+  live on the Dashboard (the Calculators Analytics tab was removed as a
+  duplicate). Emergency Runway likewise lives on the Dashboard safety card.
 - **Dashboard additions:** AnalyticsSummary (diversification score =
   100×(1−HHI)), FundVerdictsCard, BudgetSummary (planned vs actual for the
   current month), RemindersPreview, DipAlertBanner (≥3% below month's first
@@ -256,11 +259,11 @@ assumption; overdue and missing-input states remain visible.
   drawdown plus deployment examples based on 10/15/25% of total net worth.
   Nifty can be entered manually. Background alert deployment values use the
   same percentages of bonds.
-- **Emergency Runway:** `profile.annualExpenses` is stored monthly (the key
-  name is legacy) and is used here as the monthly-expense amount; liquid
-  assets are SIP (units × direct scheme-code cached NAV) plus only
-  `fd.fd.amount`. It floors to months and labels ≥12 healthy, ≥6 moderate,
-  otherwise low. This is the implemented UI behavior.
+- **Emergency Runway (Dashboard safety card):** `profile.annualExpenses` is
+  stored monthly (the key name is legacy) and is used here as the
+  monthly-expense amount; liquid assets are SIP (units × direct scheme-code
+  cached NAV) plus only `fd.fd.amount`. It floors to months and labels ≥12
+  healthy, ≥6 moderate, otherwise low. This is the implemented UI behavior.
 - **SIP Pause:** defaults to current total monthly SIP, six months and 12% annual
   return. UI estimate is missed contributions = monthly × months; lost growth
   approximation = missed × (annual % / 12 / 100) × 12; total is their sum.

@@ -7,6 +7,8 @@
 import type { FireOSState } from '../../types/state';
 import { addMonths, differenceInCalendarMonths, isValid, parse } from 'date-fns';
 import { calculateXirr, type CashFlow } from '../../lib/calculations';
+import { rdCurrentValue } from '../deposits/deposit-engine';
+import { goldCostValue } from '../gold/gold-engine';
 
 /**
  * Total Net Worth KPI - sum of all holdings at current market value
@@ -24,6 +26,11 @@ export interface TotalNetWorthKPI {
     esop: number;
     demat: number;
     otherHoldings: number;
+    rd: number;
+    gold: number;
+    govSchemes: number;
+    retirementAccounts: number;
+    realty: number;
   };
   valuation: ValuationCoverage;
 }
@@ -145,6 +152,13 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
   const demat = Object.values(state.demat).reduce((sum, holding) => sum + (holding.currentValue || 0), 0);
 
   const otherHoldings = summarizeOtherHoldings(state).totalValue;
+  const rd = Object.values(state.rd ?? {}).reduce((sum, deposit) => sum + Math.max(0, rdCurrentValue(deposit)), 0);
+  // Gold spot is fetched separately (Worker); net worth uses purchase-cost value
+  // until a priced value is persisted by the profile refresh. Never invent a spot.
+  const gold = state.gold ? goldCostValue(state.gold) : 0;
+  const govSchemes = (state.govSchemes ?? []).reduce((sum, s) => sum + Math.max(0, s.balance || 0), 0);
+  const retirementAccounts = (state.retirementAccounts ?? []).reduce((sum, a) => sum + Math.max(0, a.balance || 0), 0);
+  const realty = (state.realty ?? []).reduce((sum, p) => sum + Math.max(0, p.currentValue || 0), 0);
   const liabilities = Object.values(state.liabilities || {}).reduce((sum, liability) => sum + Math.max(0, liability.amount || 0), 0);
 
   const directHoldings = [
@@ -154,11 +168,16 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
     ...Object.keys(state.bonds || {}).map(key => ({ key, value: state.bonds[key]?.amount })),
     ...Object.keys(state.demat || {}).map(key => ({ key, value: state.demat[key]?.currentValue })),
     ...Object.keys(state.otherHoldings || {}).filter(key => !['otherHolding51', 'otherHolding52', 'otherHolding53'].includes(key)).map(key => ({ key, value: state.otherHoldings[key]?.amount })),
+    ...Object.keys(state.rd || {}).map(key => ({ key, value: rd })),
+    ...(state.gold && ((state.gold.sgb?.length ?? 0) + (state.gold.physical?.length ?? 0)) > 0 ? [{ key: 'gold', value: gold }] : []),
+    ...(state.govSchemes ?? []).map((s, i) => ({ key: `gov:${i}`, value: s.balance })),
+    ...(state.retirementAccounts ?? []).map((a, i) => ({ key: `ret:${i}`, value: a.balance })),
+    ...(state.realty ?? []).map((p, i) => ({ key: `realty:${i}`, value: p.currentValue })),
   ];
   directHoldings.forEach(({ key, value }) =>
     addSource(key, Number.isFinite(value) ? (value === 0 ? 'zero' : 'current') : 'missing', { source: 'manual' }),
   );
-  const assets = mf + fd + epf + sip + esop + bonds + demat + otherHoldings;
+  const assets = mf + fd + epf + sip + esop + bonds + demat + otherHoldings + rd + gold + govSchemes + retirementAccounts + realty;
   const netWorth = assets - liabilities;
 
   return {
@@ -174,6 +193,11 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
       esop: isFinite(esop) ? esop : 0,
       demat: isFinite(demat) ? demat : 0,
       otherHoldings: isFinite(otherHoldings) ? otherHoldings : 0,
+      rd: isFinite(rd) ? rd : 0,
+      gold: isFinite(gold) ? gold : 0,
+      govSchemes: isFinite(govSchemes) ? govSchemes : 0,
+      retirementAccounts: isFinite(retirementAccounts) ? retirementAccounts : 0,
+      realty: isFinite(realty) ? realty : 0,
     },
     valuation: {
       totalHoldings,
@@ -259,7 +283,12 @@ export function sipStatus(state: FireOSState): SIPStatusKPI {
   coverage.coveragePercent = coverage.totalHoldings > 0 ? (coverage.pricedHoldings / coverage.totalHoldings) * 100 : 100;
   coverage.staleHoldings = coverage.sources.filter(source => source.status === 'stale').length;
   coverage.hasUnknownValues = coverage.unpricedHoldings > 0 || coverage.sources.some(source => source.status === 'stale');
-  const totalPL = coverage.hasUnknownValues ? null : totalCurrentValue - totalInvested;
+  // Partial coverage: P&L over priced funds only (matching invested subset);
+  // null only when nothing is priced. Coverage % labels the partiality.
+  const pricedFunds = funds.filter((fund) => fund.currentValue !== null);
+  const totalPL = pricedFunds.length === 0
+    ? null
+    : pricedFunds.reduce((sum, fund) => sum + (fund.currentValue ?? 0) - fund.invested, 0);
 
   return {
     totalInvested: isFinite(totalInvested) ? totalInvested : 0,
@@ -276,7 +305,9 @@ function calculatePortfolioXirr(
   state: FireOSState,
   funds: SIPStatusKPI['funds'],
 ): { rate: number | null; provenance: SIPStatusKPI['totalXIRRProvenance'] } {
-  if (funds.length === 0 || funds.some((fund) => fund.valuation !== 'current' || fund.currentValue === null)) {
+  // Partial coverage: compute over priced (current) funds only.
+  const pricedFunds = funds.filter((fund) => fund.valuation === 'current' && fund.currentValue !== null);
+  if (pricedFunds.length === 0) {
     return { rate: null, provenance: 'unavailable' };
   }
 
@@ -307,8 +338,8 @@ function calculatePortfolioXirr(
     }
   }
 
-  if (ledgerFlows.length > 0 && coveredFunds.size === funds.length) {
-    const currentValue = funds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
+  if (ledgerFlows.length > 0 && pricedFunds.every((fund) => coveredFunds.has(fund.key))) {
+    const currentValue = pricedFunds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
     if (currentValue <= 0) return { rate: null, provenance: 'unavailable' };
     ledgerFlows.push({ date: new Date(), amount: currentValue });
     const rate = calculateXirr(ledgerFlows);
@@ -316,7 +347,7 @@ function calculatePortfolioXirr(
   }
 
   const estimatedFlows: CashFlow[] = [];
-  for (const fund of funds) {
+  for (const fund of pricedFunds) {
     const source = state.sip[fund.key];
     if (!source || source.monthlyAmount <= 0 || fund.currentValue === null || !/^\d{4}-\d{2}/.test(source.startDate)) continue;
     const start = parse(source.startDate.slice(0, 7), 'yyyy-MM', new Date(2000, 0, 1));
@@ -324,7 +355,7 @@ function calculatePortfolioXirr(
     const months = Math.max(1, differenceInCalendarMonths(new Date(), start) + 1);
     for (let index = 0; index < months; index += 1) estimatedFlows.push({ date: addMonths(start, index), amount: -source.monthlyAmount });
   }
-  const currentValue = funds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
+  const currentValue = pricedFunds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
   if (currentValue <= 0 || estimatedFlows.length === 0) return { rate: null, provenance: 'unavailable' };
   estimatedFlows.push({ date: new Date(), amount: currentValue });
   return { rate: calculateXirr(estimatedFlows), provenance: 'estimated-sip' };
@@ -442,13 +473,19 @@ export interface PortfolioCompositionKPI {
 
 export function portfolioComposition(state: FireOSState): PortfolioCompositionKPI {
   const breakdown = totalNetWorth(state).breakdown;
-  const total = breakdown.mf + breakdown.fd + breakdown.epf + breakdown.sip + breakdown.esop + breakdown.bonds + breakdown.demat + breakdown.otherHoldings;
+  const total = breakdown.mf + breakdown.fd + breakdown.epf + breakdown.sip + breakdown.esop + breakdown.bonds + breakdown.demat + breakdown.otherHoldings
+    + breakdown.rd + breakdown.gold + breakdown.govSchemes + breakdown.retirementAccounts + breakdown.realty;
 
   const categories: PortfolioCompositionKPI['categories'] = [
     { name: 'Mutual Funds', value: breakdown.mf, percentage: total > 0 ? (breakdown.mf / total) * 100 : 0 },
     { name: 'SIPs', value: breakdown.sip, percentage: total > 0 ? (breakdown.sip / total) * 100 : 0 },
     { name: 'Fixed Deposits', value: breakdown.fd, percentage: total > 0 ? (breakdown.fd / total) * 100 : 0 },
+    { name: 'Recurring Deposits', value: breakdown.rd, percentage: total > 0 ? (breakdown.rd / total) * 100 : 0 },
     { name: 'EPF', value: breakdown.epf, percentage: total > 0 ? (breakdown.epf / total) * 100 : 0 },
+    { name: 'Retirement Accounts', value: breakdown.retirementAccounts, percentage: total > 0 ? (breakdown.retirementAccounts / total) * 100 : 0 },
+    { name: 'Gov Schemes', value: breakdown.govSchemes, percentage: total > 0 ? (breakdown.govSchemes / total) * 100 : 0 },
+    { name: 'Gold', value: breakdown.gold, percentage: total > 0 ? (breakdown.gold / total) * 100 : 0 },
+    { name: 'Real Estate', value: breakdown.realty, percentage: total > 0 ? (breakdown.realty / total) * 100 : 0 },
     { name: 'Bonds', value: breakdown.bonds, percentage: total > 0 ? (breakdown.bonds / total) * 100 : 0 },
     { name: 'ESOP', value: breakdown.esop, percentage: total > 0 ? (breakdown.esop / total) * 100 : 0 },
     { name: 'Equity (Demat)', value: breakdown.demat, percentage: total > 0 ? (breakdown.demat / total) * 100 : 0 },

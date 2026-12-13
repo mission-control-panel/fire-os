@@ -22,8 +22,7 @@ test('owns #dashboard as a migrated route with a unique id', async ({ page }) =>
 test('renders its KPI, trust-panel and chart surfaces', async ({ page }) => {
   await page.goto('/dashboard');
   await expect(page.getByText('Total Net Worth')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Portfolio Summary' })).toBeVisible();
-  await expect(page.getByText('Data quality')).toBeVisible();
+  await expect(page.locator('#data-trust-summary')).toBeVisible();
   await expect(page.getByText('Annual Cashflow')).toBeVisible();
   await expect(page.getByText('Portfolio Breakdown')).toBeVisible();
   await expect(page.getByText('Net Worth Trend')).toBeVisible();
@@ -53,12 +52,9 @@ test('uses no emoji as content in migrated dashboard markup', async ({ page }) =
 test('a fresh guest profile claims no achievements it does not have', async ({ page }) => {
   await page.goto('/dashboard');
   const dashboard = page.locator('#dashboard');
-  await expect(dashboard.getByText('Data quality')).toBeVisible();
+  await expect(dashboard.locator('#data-trust-summary')).toBeVisible();
   await expect(dashboard.locator('#data-trust-summary')).toContainText('Complete your profile');
   await expect(dashboard.locator('#data-trust-profile-link')).toHaveAttribute('href', '/profile');
-  await expect(
-    dashboard.getByRole('progressbar', { name: 'Profile completeness' }),
-  ).toHaveAttribute('aria-valuenow', '0');
 
   await expect(dashboard.getByText('FI Goal Progress')).toBeVisible();
   await expect(dashboard.getByText('Set an FI target to track progress')).toBeVisible();
@@ -71,7 +67,10 @@ test('a fresh guest profile claims no achievements it does not have', async ({ p
 
 test('leaves exactly one active container when navigating away and back', async ({ page }) => {
   await page.goto('/dashboard');
-  await page.getByRole('link', { name: 'Profile', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Primary' })
+    .getByRole('link', { name: 'Profile', exact: true })
+    .click();
   await expect(page.locator('#profile.active')).toBeVisible();
   await expect(page.locator('#dashboard')).toHaveCount(0);
 

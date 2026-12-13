@@ -8,7 +8,9 @@ test('starts in guest mode and exposes every dashboard section', async ({ page }
   await page.goto('/');
   await expect(page).toHaveTitle(/FIRE OS/);
   await expect(page.locator('#auth-screen-root')).toBeHidden();
-  await expect(page.getByRole('link', { name: 'Profile' })).toBeVisible();
+  await expect(
+    page.getByRole('navigation', { name: 'Primary' }).getByRole('link', { name: 'Profile' }),
+  ).toBeVisible();
 
   for (const section of [
     'profile',
@@ -26,16 +28,22 @@ test('starts in guest mode and exposes every dashboard section', async ({ page }
   }
 
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Profile' })).toHaveAttribute('aria-current', 'page');
-  await page.goto('/profile');
-  await expect(page.getByRole('link', { name: 'Profile', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('link', { name: 'Dashboard' })).toHaveAttribute(
     'aria-current',
     'page',
   );
+  await page.goto('/profile');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Primary' })
+      .getByRole('link', { name: 'Profile', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
   await page.goto('/dashboard');
-  await expect(page.getByRole('link', { name: 'Profile', exact: true })).not.toHaveAttribute(
-    'aria-current',
-  );
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Primary' })
+      .getByRole('link', { name: 'Profile', exact: true }),
+  ).not.toHaveAttribute('aria-current');
 });
 
 test('loads the authenticated portfolio when credentials are provided', async ({ page }) => {

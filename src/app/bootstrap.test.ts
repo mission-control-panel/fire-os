@@ -39,6 +39,24 @@ describe('bootstrap seam', () => {
     expect(mountReact).toHaveBeenCalledOnce();
   });
 
+  it('waits for waitForSession before resolving', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const bootstrap = createBootstrap({
+      startAuthSession: vi.fn(),
+      createReactMount: () => vi.fn(),
+      waitForSession: () => gate,
+    });
+    let resolved = false;
+    const pending = bootstrap().then((result) => { resolved = true; return result; });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(resolved).toBe(false);
+    release();
+    const result = await pending;
+    expect(result.ready).toBe(true);
+  });
+
   it('reports the authenticated mode from the resolver', async () => {
     const bootstrap = createBootstrap({
       startAuthSession: vi.fn(),

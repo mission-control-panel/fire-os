@@ -21,7 +21,7 @@ export function resolveTabTarget(
   const path = pathname.replace(/\/+$/, '') || '/';
   const pathTarget = path.startsWith('/') ? path.slice(1) : path;
   const hashTarget = hash.slice(1);
-  return registry.get(pathTarget)?.id ?? registry.get(hashTarget)?.id ?? 'profile';
+  return registry.get(pathTarget)?.id ?? registry.get(hashTarget)?.id ?? 'dashboard';
 }
 
 // Tab navigation

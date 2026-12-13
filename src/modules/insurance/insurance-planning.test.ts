@@ -57,7 +57,8 @@ describe('insurance planning', () => {
       familySize: 1, currentTermCover: 0, currentHealthCover: 0,
     });
     expect(result.status).toBe('insufficient-data');
-    expect(result.termGap).toBeNull();
+    // Partial coverage: numeric gap with debt treated as 0, status flags caveat.
+    expect(result.termGap).toBe(10_000_000);
   });
 
   it('calculates term needs from dependents, debt, goals and accessible assets', () => {

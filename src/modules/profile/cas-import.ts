@@ -96,10 +96,11 @@ export function planCasImport(
       const existing = sip[matchedKey];
       const nextUnits = h.balanceUnits;
       const unchanged = existing.units === nextUnits;
-      // Preserve user-editable fields, update units.
+      // Preserve user-editable fields, update units; fill schemeCode from CAS when blank.
       sip[matchedKey] = {
         ...existing,
         units: nextUnits,
+        ...(!existing.schemeCode && h.schemeCode ? { schemeCode: h.schemeCode } : {}),
       };
       matchedSipKeys.add(matchedKey);
       if (unchanged) {
@@ -114,6 +115,7 @@ export function planCasImport(
         units: h.balanceUnits,
         startDate,
         monthlyAmount: 0,
+        ...(h.schemeCode ? { schemeCode: h.schemeCode } : {}),
         ...(h.investedValue > 0 ? { costBasis: h.investedValue } : {}),
       };
       added.push(h.schemeName);
