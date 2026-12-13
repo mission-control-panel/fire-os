@@ -15,7 +15,7 @@
   background: var(--card-bg);
   border: 1px solid var(--border-primary);
   border-bottom: none;
-  border-radius: 16px 16px 0 0;
+  border-radius: 10px 10px 0 0;
   color: var(--text-primary);
 }
 
@@ -87,8 +87,7 @@
   min-height: 620px;
   background: var(--card-bg);
   border: 1px solid var(--border-primary);
-  border-radius: 0 0 16px 16px;
-  box-shadow: var(--shadow-card, 0 1px 2px rgb(15 23 42 / 0.05));
+  border-radius: 0 0 10px 10px;
   overflow: hidden;
   color: var(--text-primary);
 }
@@ -205,7 +204,7 @@
   min-height: 3.2rem;
   padding: 0.65rem;
   border: 1px solid var(--border-primary);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg-secondary);
   color: var(--text-primary);
   cursor: pointer;
@@ -221,8 +220,6 @@
 .assistant-starters button:hover {
   border-color: var(--color-primary-dark);
   background: var(--bg-tertiary);
-  transform: translateY(-1px);
-  box-shadow: var(--shadow-card, 0 1px 2px rgb(15 23 42 / 0.05));
 }
 
 .assistant-starters button:focus-visible,

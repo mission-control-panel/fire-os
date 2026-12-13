@@ -59,10 +59,11 @@ test('shell spacing and active-route styling actually apply', async ({ page }) =
   expect(await px('aside nav'), 'sidebar nav padding').toBeGreaterThan(0);
   expect(await px('aside nav a'), 'sidebar link padding').toBeGreaterThan(0);
 
-  const activeBg = await page
+  // Active route is marked by an ember indicator bar (::before), not a fill.
+  const activeBar = await page
     .locator('aside nav a[aria-current="page"]')
-    .evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(activeBg, 'active link background').not.toBe('rgba(0, 0, 0, 0)');
+    .evaluate((el) => getComputedStyle(el, '::before').backgroundColor);
+  expect(activeBar, 'active link indicator bar').not.toBe('rgba(0, 0, 0, 0)');
 
   const toggleRight = await page
     .locator('#theme-toggle')

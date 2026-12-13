@@ -12,10 +12,10 @@ export function Card({ interactive = false, className, ...rest }: CardProps) {
   return (
     <div
       className={cn(
-        'rounded-xl border border-(--color-border) bg-(--color-surface) p-5 shadow-[var(--shadow-card)] sm:p-6',
-        'transition-[box-shadow,transform,border-color] duration-200 motion-reduce:transition-none',
+        'rounded-lg border border-(--color-border) bg-(--color-surface) p-5 sm:p-6',
+        'transition-colors duration-150 motion-reduce:transition-none',
         interactive &&
-          'cursor-pointer hover:-translate-y-0.5 hover:border-(--color-primary) hover:shadow-[var(--shadow-raised)] motion-reduce:hover:translate-y-0',
+          'cursor-pointer hover:border-(--color-muted-foreground) motion-reduce:hover:translate-y-0',
         className,
       )}
       {...rest}

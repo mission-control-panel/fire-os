@@ -47,7 +47,7 @@ export function Dialog({
         <RadixDialog.Content
           className={cn(
             'fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[92%] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
-            'rounded-2xl border border-(--color-border) bg-(--color-surface) p-6 shadow-[var(--shadow-popover)]',
+            'rounded-xl border border-(--color-border) bg-(--color-surface) p-6 shadow-[var(--shadow-popover)]',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
             className,
           )}

@@ -26,15 +26,15 @@ function KpiCard({
   className?: string;
 }) {
   return (
-    <Card className={cn('flex flex-col gap-1.5', className)}>
-      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">
+    <div className={cn('flex flex-col gap-1.5 px-5 py-4', className)}>
+      <p className="text-[11px] font-semibold tracking-[0.12em] text-(--color-muted-foreground) uppercase">
         {label}
       </p>
-      <p className={cn('text-2xl font-bold tracking-tight tabular-nums', TONE_CLASS[tone])}>
+      <p className={cn('text-[22px] leading-tight font-bold tracking-tight tabular-nums', TONE_CLASS[tone])}>
         {value}
       </p>
       <p className="text-xs leading-relaxed text-(--color-muted-foreground)">{detail}</p>
-    </Card>
+    </div>
   );
 }
 
@@ -46,7 +46,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
   const nifty = floatIndicator(state);
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
+    <Card className="grid grid-cols-1 divide-y divide-(--color-border) p-0 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-6 xl:divide-x">
       <KpiCard
         className="sm:col-span-2 xl:col-span-2"
         label="Total Net Worth"
@@ -91,7 +91,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
         value={`${nifty.drawdownPercent.toFixed(0)}%`}
         detail="From 52-week high"
       />
-    </div>
+    </Card>
   );
 }
 
@@ -160,7 +160,12 @@ const ASSET_CLASSES = [
   ['mf', 'Mutual Funds'],
   ['sip', 'SIPs'],
   ['fd', 'Fixed Deposits'],
+  ['rd', 'Recurring Deposits'],
   ['epf', 'EPF'],
+  ['retirementAccounts', 'Retirement Accounts'],
+  ['govSchemes', 'Gov Schemes'],
+  ['gold', 'Gold'],
+  ['realty', 'Real Estate'],
   ['bonds', 'Bonds'],
   ['esop', 'ESOP'],
   ['demat', 'Equity (Demat)'],

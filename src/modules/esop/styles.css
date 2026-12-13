@@ -77,9 +77,8 @@
 .esop-card {
   background: var(--card-bg);
   border: 1px solid var(--border-primary);
-  border-radius: 16px;
+  border-radius: 10px;
   padding: var(--spacing-lg);
-  box-shadow: var(--shadow-card, var(--shadow-sm));
   display: flex;
   flex-direction: column;
 }

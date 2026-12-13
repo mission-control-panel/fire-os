@@ -39,7 +39,7 @@ describe('Button', () => {
 
   it('uses Tailwind v4 var syntax, never the v3 shorthand', () => {
     const html = renderToStaticMarkup(<Button variant="secondary">x</Button>);
-    expect(html).toContain('border-(--color-primary)');
+    expect(html).toContain('border-(--color-border)');
     expect(html).not.toContain('[--color-');
   });
 

@@ -26,7 +26,7 @@
 /* Auth Container - Card */
 .auth-container {
   background: var(--card-bg);
-  border-radius: 20px;
+  border-radius: 14px;
   box-shadow: var(--shadow-popover, 0 24px 56px -12px rgb(15 23 42 / 0.28));
   padding: 2.5rem;
   width: 100%;
@@ -197,8 +197,8 @@
 .btn-primary {
   padding: 0.875rem 1rem;
   min-height: 44px;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--text-primary);
+  color: var(--bg-primary);
   border: none;
   border-radius: 8px;
   font-size: 1rem;
@@ -303,8 +303,8 @@
 
 .auth-modal-content button {
   padding: 0.875rem 1.5rem;
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--text-primary);
+  color: var(--bg-primary);
   border: none;
   border-radius: 8px;
   font-weight: 600;

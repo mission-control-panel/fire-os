@@ -9,19 +9,17 @@ import { ThemeToggle } from './theme-toggle';
  */
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-(--color-border) bg-(--color-surface)/85 px-4 py-3 backdrop-blur-md lg:px-6">
-      <span className="flex items-center gap-2.5">
+    <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-(--color-border) bg-(--color-background)/85 px-4 py-3 backdrop-blur-md lg:px-8">
+      <span className="flex items-baseline gap-2.5">
         <span
           aria-hidden="true"
-          className="grid h-8 w-8 place-items-center rounded-lg bg-(--color-primary) text-sm font-bold text-(--color-on-primary) shadow-sm"
+          className="grid h-7 w-7 translate-y-1 place-items-center rounded-md bg-(--color-primary) text-[13px] font-extrabold text-(--color-on-primary)"
         >
           F
         </span>
-        <span className="flex flex-col leading-tight">
-          <span className="text-base font-bold tracking-tight">FIRE OS</span>
-          <span className="hidden text-[11px] font-medium tracking-wide text-(--color-muted-foreground) uppercase sm:block">
-            Financial independence
-          </span>
+        <span className="text-[15px] font-bold tracking-tight">FIRE OS</span>
+        <span className="hidden text-xs font-medium text-(--color-muted-foreground) md:block">
+          Financial independence, planned.
         </span>
       </span>
       <div className="flex items-center gap-2 sm:gap-3">

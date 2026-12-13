@@ -53,19 +53,19 @@ function resolveToken(token: string, fallback: string): string {
 
 function resolveChartColors(): ChartColors {
   return {
-    accent: resolveToken('--color-accent', '#00875a'),
-    danger: resolveToken('--color-destructive', '#c0392b'),
-    primary: resolveToken('--color-primary', '#3b4fa0'),
-    axis: resolveToken('--color-muted-foreground', '#6b7280'),
-    grid: resolveToken('--color-border', '#d1d5db'),
+    accent: resolveToken('--color-accent', '#166534'),
+    danger: resolveToken('--color-destructive', '#b91c1c'),
+    primary: resolveToken('--color-primary', '#c2410c'),
+    axis: resolveToken('--color-muted-foreground', '#57534e'),
+    grid: resolveToken('--color-border', '#e7e2db'),
     slices: [
-      resolveToken('--color-primary', '#3b4fa0'),
-      resolveToken('--color-accent', '#00875a'),
-      resolveToken('--color-warning', '#b26a00'),
-      resolveToken('--color-destructive', '#c0392b'),
-      '#6f42c1',
-      '#20c997',
-      '#fd7e14',
+      resolveToken('--color-primary', '#c2410c'),
+      resolveToken('--color-accent', '#166534'),
+      resolveToken('--color-warning', '#b45309'),
+      resolveToken('--color-destructive', '#b91c1c'),
+      '#78716c',
+      '#a16207',
+      '#0f766e',
     ],
   };
 }

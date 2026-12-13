@@ -20,12 +20,12 @@ export type ButtonSize = 'sm' | 'md';
 
 const VARIANTS: Record<ButtonVariant, string> = {
   primary:
-    'bg-(--color-primary) text-(--color-on-primary) shadow-sm hover:brightness-110 active:brightness-95',
+    'bg-(--color-foreground) text-(--color-background) hover:bg-(--color-primary) hover:text-(--color-on-primary)',
   secondary:
-    'bg-transparent text-(--color-primary) border border-(--color-primary) hover:bg-(--color-primary) hover:text-(--color-on-primary)',
+    'bg-transparent text-(--color-foreground) border border-(--color-border) hover:border-(--color-foreground)',
   ghost: 'bg-transparent text-(--color-foreground) hover:bg-(--color-muted)',
   danger:
-    'bg-(--color-destructive) text-(--color-on-destructive) shadow-sm hover:brightness-110 active:brightness-95',
+    'bg-(--color-destructive) text-(--color-on-destructive) hover:brightness-110 active:brightness-95',
 };
 
 const SIZES: Record<ButtonSize, string> = {
@@ -36,9 +36,8 @@ const SIZES: Record<ButtonSize, string> = {
 };
 
 const BASE =
-  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg font-semibold tracking-tight ' +
-  'transition-[opacity,background-color,color,filter,transform] duration-200 motion-reduce:transition-none ' +
-  'active:translate-y-px motion-reduce:active:translate-y-0 ' +
+  'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium tracking-tight ' +
+  'transition-[opacity,background-color,color,border-color,filter] duration-150 motion-reduce:transition-none ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring) ' +
   'disabled:pointer-events-none disabled:opacity-50';
 
