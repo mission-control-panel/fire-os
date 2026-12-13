@@ -30,7 +30,7 @@ export function TabsList({ className, ...rest }: RadixTabs.TabsListProps) {
   return (
     <RadixTabs.List
       className={cn(
-        'flex flex-wrap gap-1 rounded-xl border border-(--color-border) bg-(--color-surface-raised) p-1',
+        'flex flex-wrap gap-1 border-b border-(--color-border)',
         className,
       )}
       {...rest}
@@ -42,11 +42,10 @@ export function TabsTrigger({ className, ...rest }: RadixTabs.TabsTriggerProps) 
   return (
     <RadixTabs.Trigger
       className={cn(
-        'min-h-9 cursor-pointer rounded-lg px-3 py-1.5 text-sm font-semibold text-(--color-muted-foreground)',
-        'transition-colors duration-200 motion-reduce:transition-none',
+        'min-h-9 cursor-pointer border-b-2 border-transparent px-3 py-1.5 text-sm font-medium text-(--color-muted-foreground) transition-colors duration-150 motion-reduce:transition-none',
         'hover:text-(--color-foreground)',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
-        'data-[state=active]:bg-(--color-surface) data-[state=active]:text-(--color-primary) data-[state=active]:shadow-sm',
+        'data-[state=active]:border-(--color-primary) data-[state=active]:font-semibold data-[state=active]:text-(--color-foreground)',
         className,
       )}
       {...rest}

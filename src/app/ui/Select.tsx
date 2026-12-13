@@ -41,9 +41,9 @@ export function Select({
       <RadixSelect.Trigger
         id={id}
         className={cn(
-          'inline-flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg',
-          'border border-(--color-border) bg-(--color-surface) px-3 py-2 text-sm shadow-sm',
-          'text-(--color-foreground) transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none hover:border-(--color-muted-foreground)',
+          'inline-flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-md',
+          'border border-(--color-border) bg-(--color-surface) px-3 py-2 text-sm',
+          'text-(--color-foreground) transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none hover:border-(--color-muted-foreground)',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
           'disabled:pointer-events-none disabled:opacity-50',
           className,
@@ -57,7 +57,7 @@ export function Select({
       <RadixSelect.Portal>
         <RadixSelect.Content
           className={cn(
-            'z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-xl',
+            'z-50 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-lg',
             'border border-(--color-border) bg-(--color-surface) shadow-[var(--shadow-popover)]',
           )}
         >

@@ -14,25 +14,24 @@
 }
 
 .calc-tab {
-  padding: 10px 16px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  padding: 10px 14px;
+  border: none;
+  border-bottom: 2px solid transparent;
   background: none;
   color: var(--text-secondary);
   cursor: pointer;
   font-weight: 500;
-  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+  transition: color 150ms ease, border-color 150ms ease;
 }
 
 .calc-tab:hover {
   color: var(--text-primary);
-  background: var(--bg-tertiary);
 }
 
 .calc-tab.active {
-  color: var(--color-on-primary);
-  background: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--text-primary);
+  font-weight: 600;
+  border-bottom-color: var(--color-primary);
 }
 
 .calc-panel {
@@ -45,10 +44,9 @@
 
 .calc-card {
   background: var(--bg-secondary);
-  border-radius: 16px;
+  border-radius: 10px;
   padding: 28px;
   border: 1px solid var(--border);
-  box-shadow: var(--shadow-card, 0 1px 2px rgb(15 23 42 / 0.05));
 }
 
 .calc-card h3 {
@@ -146,7 +144,7 @@
   text-align: center;
   transition: border-color 200ms ease, box-shadow 200ms ease;
 }
-.scenario:hover { border-color: var(--color-primary); box-shadow: var(--shadow-card, 0 1px 2px rgb(15 23 42 / 0.05)); }
+.scenario:hover { border-color: var(--color-muted-foreground); }
 
 .scenario-label {
   display: block;

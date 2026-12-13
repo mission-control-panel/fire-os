@@ -103,10 +103,7 @@ export function GoalsRoute() {
     <div className="flex max-w-5xl flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold tracking-widest text-(--color-accent) uppercase">
-            Goals
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">Financial Goals</h1>
+          <h1 className="text-[28px] leading-tight font-bold tracking-tight">Financial Goals</h1>
           <p className="mt-1 text-sm text-(--color-muted-foreground)">
             {goals.length === 0
               ? 'Define what you are saving towards and track how far along you are.'

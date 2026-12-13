@@ -174,5 +174,5 @@ test('the design system typeface is actually requested', async ({ page }) => {
   await page.goto('/');
   // Wait for the stylesheet request rather than assuming it lands synchronously.
   await expect.poll(() => requests.length, { timeout: 5_000 }).toBeGreaterThan(0);
-  expect(requests.join(' ')).toContain('IBM+Plex+Sans');
+  expect(requests.join(' ')).toContain('Inter');
 });

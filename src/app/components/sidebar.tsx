@@ -45,10 +45,10 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
 
   const linkClass = (active: boolean) =>
     [
-      'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium no-underline transition-colors duration-200 motion-reduce:transition-none',
-      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-secondary)',
+      'relative flex items-center gap-2.5 rounded-md px-3 py-[7px] text-sm font-medium no-underline transition-colors duration-150 motion-reduce:transition-none',
+      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
       active
-        ? 'bg-(--color-surface-raised) font-semibold text-(--color-primary) shadow-sm'
+        ? 'font-semibold text-(--color-foreground) before:absolute before:top-1/2 before:-left-3 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-(--color-primary)'
         : 'text-(--color-muted-foreground) hover:bg-(--color-surface-raised) hover:text-(--color-foreground)',
     ].join(' ');
 
@@ -63,8 +63,8 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
   };
 
   return (
-    <nav id={navId} aria-label="Primary" className="flex flex-col gap-1 p-3">
-      <p className="px-3 pt-1 pb-2 text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">
+    <nav id={navId} aria-label="Primary" className="flex flex-col gap-0.5 p-4">
+      <p className="px-3 pt-1 pb-2 text-[11px] font-semibold tracking-[0.14em] text-(--color-muted-foreground) uppercase">
         Workspace
       </p>
       {ROUTE_META.map((meta) => (

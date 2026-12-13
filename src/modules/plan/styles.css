@@ -10,12 +10,11 @@
 .plan-card {
   background: var(--bg-primary);
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 10px;
   padding: var(--spacing-lg);
-  box-shadow: var(--shadow-card, var(--shadow-sm));
-  transition: border-color 200ms ease, box-shadow 200ms ease;
+  transition: border-color 150ms ease;
 }
-.plan-card:hover { border-color: var(--color-primary); }
+.plan-card:hover { border-color: var(--color-muted-foreground); }
 
 .plan-card-title {
   font-size: var(--font-size-lg);
