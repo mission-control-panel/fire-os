@@ -18,16 +18,15 @@ export interface RouteMeta {
 
 export const ROUTE_META: RouteMeta[] = [
   {
-    path: '/',
-    // The legacy app resolved both `/` and `/profile` to the profile tab, and
-    // `e2e/portfolio.spec.ts` navigates to `/profile` and expects the URL to stay.
-    aliases: ['/profile'],
+    path: '/profile',
     id: 'profile',
     title: 'Profile — FIRE OS',
     description: 'Set up your portfolio profile, financial independence target and income details.',
   },
   {
     path: '/dashboard',
+    // Landing: `/` resolves to the dashboard (answer first, form second).
+    aliases: ['/'],
     id: 'dashboard',
     title: 'Dashboard — FIRE OS',
     description: 'Net worth, asset allocation, SIP tracking and market performance over time.',
@@ -76,7 +75,7 @@ export const ROUTE_META: RouteMeta[] = [
   },
 ];
 
-const DEFAULT_ROUTE = ROUTE_META[0];
+const DEFAULT_ROUTE = ROUTE_META.find((meta) => meta.id === 'dashboard') ?? ROUTE_META[0];
 
 /** Route for a pathname. Trailing slashes are ignored; unknown paths fall back to `/`. */
 export function metaForPath(pathname: string): RouteMeta {

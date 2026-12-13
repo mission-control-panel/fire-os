@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Calculators Module
  * Provides financial calculators: Crash Protocol, Emergency Runway, SIP Pause
  */
@@ -11,7 +11,8 @@ import { calculateMonthlyWithdrawal, recordMonthlyWithdrawal, DEFAULT_FUND_BUCKE
 import { compareFIScenarios, type FIScenarioInput, type FIScenarioResult } from './scenario-modeler';
 import { sipPauseImpact } from '../../lib/calculations';
 import { analyzeCrashProtocol, portfolioSafetyReport } from '../financial-safety/safety-engine';
-import { projectInflation } from './scenario-lab';
+import { projectInflation, debtPayoffMonths, fdLadderValue, rentVsBuy, salaryGrowth, seededMarketStress, withdrawalSequenceRisk } from './scenario-lab';
+import { prepayImpact } from '../loans/loan-engine';
 
 let activeContext = createFeatureContext();
 let D = activeContext.state;
@@ -53,21 +54,15 @@ export function renderCalculators(container: HTMLElement, context: FeatureContex
     <div class="calculators-container">
       <div class="calc-tabs">
 <button class="calc-tab active" data-calc="crash">Crash Protocol</button>
-        <button class="calc-tab" data-calc="emergency">Emergency Runway</button>
-        <button class="calc-tab" data-calc="sip-pause">SIP Pause</button>
         <button class="calc-tab" data-calc="tax-planner">Tax Planner</button>
         <button class="calc-tab" data-calc="swp-scheduler">SWP Scheduler</button>
-        <button class="calc-tab" data-calc="scenario-compare">Scenario Compare</button>
+        <button class="calc-tab" data-calc="scenario-compare">Scenario</button>
+        <button class="calc-tab" data-calc="loan-prepay">Loan Prepay</button>
       </div>
+      <p class="calc-info">Emergency runway and portfolio analytics live on the Dashboard (same engines).</p>
 
       <div id="crash" class="calc-panel active">
         ${renderCrashProtocol()}
-      </div>
-      <div id="emergency" class="calc-panel">
-        ${renderEmergencyRunway()}
-      </div>
-      <div id="sip-pause" class="calc-panel">
-        ${renderSIPPause()}
       </div>
       <div id="tax-planner" class="calc-panel"></div>
       <div id="swp-scheduler" class="calc-panel">
@@ -75,6 +70,11 @@ export function renderCalculators(container: HTMLElement, context: FeatureContex
       </div>
       <div id="scenario-compare" class="calc-panel">
         ${renderScenarioCompare(context)}
+        ${renderSIPPause()}
+        ${renderScenarioLab()}
+      </div>
+      <div id="loan-prepay" class="calc-panel">
+        ${renderLoanPrepay()}
       </div>
     </div>
   `;
@@ -119,61 +119,15 @@ function renderCrashProtocol(): string {
       </div>
 
       <div class="calc-input-group">
-        <label>Nifty 52W High (₹)</label>
+        <label>Nifty 52W High (â‚¹)</label>
         <input type="number" id="nifty-high" value="${D.niftyHigh || ''}">
       </div>
       <div class="calc-input-group">
-        <label>Current Nifty Level (₹)</label>
+        <label>Current Nifty Level (â‚¹)</label>
         <input type="number" id="nifty-current" value="${D.niftyData?.level || ''}">
       </div>
       <p id="nifty-status" class="calc-info">${D.niftyData ? `${D.niftyData.status ?? 'legacy'} data from ${D.niftyData.source}. Updated: ${new Date(D.niftyData.timestamp).toLocaleString()}` : 'Live Nifty data unavailable. Enter both values manually before interpreting drawdown.'} ${safety.crash.status === 'available' ? `Reserve ${formatCurrency(safety.crash.reserveAmount ?? 0)} preserved.` : 'Reserve and deployment are unavailable until expenses and fresh valuations are known.'}</p>
       <button id="refresh-nifty-btn" class="btn-primary"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><path d="M13 2 3 14h7l-1 8 10-12h-7z" stroke-linejoin="round"/></svg>Refresh Nifty</button>
-    </div>
-  `;
-}
-
-function renderEmergencyRunway(): string {
-  const safety = portfolioSafetyReport(D);
-  const liquidity = safety.liquidity;
-  const monthlyExpenses = liquidity.monthlyEssentialExpenses;
-  const annualExpenses = monthlyExpenses === null ? 0 : monthlyExpenses * 12;
-  const runwayMonths = liquidity.runwayMonths === null ? null : Math.floor(liquidity.runwayMonths);
-  const display = (value: number | null) => value === null ? 'Unavailable' : formatCurrency(value);
-
-  return `
-    <div class="calc-card">
-      <h3>Emergency Runway Calculator</h3>
-      <p class="calc-info">Months of expenses covered by liquid assets</p>
-
-      <div class="runway-breakdown">
-        <div class="runway-item">
-          <span class="label">Monthly Expenses</span>
-          <span class="value">${display(monthlyExpenses)}</span>
-          <span class="sub">Annual: ${monthlyExpenses === null ? 'Unavailable' : formatCurrency(annualExpenses)}</span>
-        </div>
-        <div class="runway-item">
-          <span class="label">Mutual Funds</span>
-          <span class="value">${liquidity.status === 'available' ? formatCurrency(liquidity.liquidFunds) : 'Unavailable'}</span>
-        </div>
-        <div class="runway-item">
-          <span class="label">Fixed Deposits</span>
-          <span class="value">${liquidity.status === 'available' ? formatCurrency(liquidity.fixedDepositsGross - liquidity.fixedDepositPenalties) : 'Unavailable'}</span>
-        </div>
-        <div class="runway-item">
-          <span class="label">Total Liquid</span>
-          <span class="value">${liquidity.status === 'available' ? display(liquidity.accessibleValue) : 'Unavailable'}</span>
-        </div>
-      </div>
-
-      <div class="runway-result">
-        <div class="runway-months">
-          <span class="number">${runwayMonths === null ? '—' : runwayMonths}</span>
-          <span class="label">Months of Emergency Fund</span>
-        </div>
-        <span class="status ${runwayMonths === null ? 'warning' : runwayMonths >= 12 ? 'healthy' : runwayMonths >= 6 ? 'ok' : 'warning'}">
-          ${runwayMonths === null ? 'Unavailable — add essential expenses and fresh valuations' : runwayMonths >= 12 ? 'Healthy' : runwayMonths >= 6 ? 'Moderate' : 'Low'}
-        </span>
-      </div>
     </div>
   `;
 }
@@ -189,7 +143,7 @@ function renderSIPPause(): string {
       <p class="calc-info">Cost of missing SIP contributions during downturns</p>
 
       <div class="calc-input-group">
-        <label>Total Monthly SIP (₹)</label>
+        <label>Total Monthly SIP (â‚¹)</label>
         <input type="number" id="sip-monthly" value="${totalSIPMonthly}" placeholder="Enter monthly SIP total">
       </div>
 
@@ -208,15 +162,15 @@ function renderSIPPause(): string {
       <div id="sip-result" class="calc-result" style="display: none;">
         <div class="result-item">
           <span class="label">Missed Contributions</span>
-          <span id="missed-amount" class="value">₹0</span>
+          <span id="missed-amount" class="value">â‚¹0</span>
         </div>
         <div class="result-item">
           <span class="label">Lost Growth (12 months)</span>
-          <span id="lost-growth" class="value">₹0</span>
+          <span id="lost-growth" class="value">â‚¹0</span>
         </div>
         <div class="result-item">
           <span class="label">Total Cost</span>
-          <span id="total-cost" class="value">₹0</span>
+          <span id="total-cost" class="value">â‚¹0</span>
         </div>
       </div>
     </div>
@@ -283,6 +237,48 @@ function attachCalculatorHandlers(context: FeatureContext) {
     const output = document.getElementById('scenario-lab-inflation-result');
     if (output) output.textContent = result === null ? 'Unavailable: check assumptions.' : `Inflation-adjusted value: ${formatCurrency(result)}`;
   });
+  // Scenario Lab (read-only)
+  const labNum = (id: string) => parseFloat((document.getElementById(id) as HTMLInputElement | null)?.value ?? '');
+  const labOut = (text: string) => { const el = document.getElementById('lab-result'); if (el) el.textContent = text; };
+  const unavailable = 'Unavailable: check assumptions (amounts â‰¥ 0, payment must beat monthly interest).';
+  document.getElementById('lab-inflation-btn')?.addEventListener('click', () => {
+    const r = projectInflation(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-years'));
+    labOut(r === null ? unavailable : `Inflation-adjusted value: ${formatCurrency(r)}`);
+  });
+  document.getElementById('lab-debt-btn')?.addEventListener('click', () => {
+    const r = debtPayoffMonths(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-payment'));
+    labOut(r === null ? unavailable : `Debt payoff: ${r} months at ${formatCurrency(labNum('lab-payment'))}/mo.`);
+  });
+  document.getElementById('lab-fd-btn')?.addEventListener('click', () => {
+    const r = fdLadderValue(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-years'));
+    labOut(r === null ? unavailable : `FD ladder value (quarterly compounding): ${formatCurrency(r)}`);
+  });
+  document.getElementById('lab-rentbuy-btn')?.addEventListener('click', () => {
+    const r = rentVsBuy({ monthlyRent: labNum('lab-rent'), annualRentIncreasePercent: labNum('lab-rate'), homePrice: labNum('lab-home-price'), downPayment: labNum('lab-down-payment'), annualHomeGrowthPercent: labNum('lab-home-growth'), years: labNum('lab-years') });
+    labOut(r === null ? unavailable : `Rent cost ${formatCurrency(r.rentCost)} vs home value ${formatCurrency(r.homeValue)} (equity over loan ${formatCurrency(r.equity)}).`);
+  });
+  document.getElementById('lab-salary-btn')?.addEventListener('click', () => {
+    const r = salaryGrowth(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-years'));
+    labOut(r === null ? unavailable : `Salary path: ${r.map((v) => formatCurrency(v)).join(' â†’ ')}`);
+  });
+  document.getElementById('lab-stress-btn')?.addEventListener('click', () => {
+    const r = seededMarketStress(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-volatility'), labNum('lab-years'), labNum('lab-seed'));
+    labOut(r === null ? unavailable : `Seeded stress path ends at ${formatCurrency(r[r.length - 1])} (min ${formatCurrency(Math.min(...r))}). Same seed = same path.`);
+  });
+  document.getElementById('lab-withdrawal-btn')?.addEventListener('click', () => {
+    const r = withdrawalSequenceRisk(labNum('lab-amount'), labNum('lab-payment') * 12, labNum('lab-rate'), labNum('lab-years'), labNum('lab-seed'));
+    labOut(r === null ? unavailable : r.depleted ? `Corpus depleted under this seeded path (ending ${formatCurrency(r.endingCorpus)}).` : `Corpus survives: ending ${formatCurrency(r.endingCorpus)}.`);
+  });
+  document.getElementById('prepay-run-btn')?.addEventListener('click', () => {
+    const key = (document.getElementById('prepay-loan') as HTMLSelectElement | null)?.value ?? '';
+    const liability = D.liabilities?.[key];
+    const out = document.getElementById('prepay-result');
+    if (!liability || !out) return;
+    const r = prepayImpact(liability, labNum('prepay-amount'));
+    out.textContent = r.monthsWithoutPrepay === null
+      ? 'Unavailable: set the loan rate and EMI in Profile â†’ Liabilities first.'
+      : `Without prepay: ${r.monthsWithoutPrepay} months, ${formatCurrency(r.interestWithoutPrepay ?? 0)} interest. With prepay: ${r.monthsWithPrepay} months, ${formatCurrency(r.interestWithPrepay ?? 0)} interest. Saved: ${formatCurrency(r.interestSaved ?? 0)} and ${r.monthsSaved} months.`;
+  });
   document.getElementById('copy-scenario-a-btn')?.addEventListener('click', () => {
     copyScenarioInputs('a', 'b');
     announceScenarioStatus('Scenario A copied to Scenario B.');
@@ -324,7 +320,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
     const triggerBtn = document.getElementById('trigger-swp-btn') as HTMLButtonElement;
     if (triggerBtn) {
       triggerBtn.disabled = true;
-      triggerBtn.textContent = '⏳ Executing...';
+      triggerBtn.textContent = 'â³ Executing...';
     }
     try {
       if (!D.swpSchedule || !D.swpSchedule.enabled) {
@@ -336,12 +332,12 @@ function attachCalculatorHandlers(context: FeatureContext) {
       const target = D.swpSchedule.monthlyAmount;
       if (plan.actualAmount > 0 && plan.actualAmount < target) {
         context.ports.ui.showToast(
-          `Preview: ₹${Math.round(plan.actualAmount).toLocaleString('en-IN')} available (shortfall of ₹${Math.round(target - plan.actualAmount).toLocaleString('en-IN')})`,
+          `Preview: â‚¹${Math.round(plan.actualAmount).toLocaleString('en-IN')} available (shortfall of â‚¹${Math.round(target - plan.actualAmount).toLocaleString('en-IN')})`,
           5000,
           'warning',
         );
       } else {
-        context.ports.ui.showToast(`Preview only: ₹${Math.round(plan.actualAmount).toLocaleString('en-IN')} would be withdrawn`, 3000, 'success');
+        context.ports.ui.showToast(`Preview only: â‚¹${Math.round(plan.actualAmount).toLocaleString('en-IN')} would be withdrawn`, 3000, 'success');
       }
     } catch {
       context.ports.ui.showToast('Withdrawal execution failed', 3000, 'error');
@@ -362,7 +358,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
       context.ports.ui.showToast(
         result.status === 'duplicate'
           ? 'Withdrawal already recorded; no duplicate was applied'
-          : `Withdrawal recorded for ₹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
+          : `Withdrawal recorded for â‚¹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
         4000,
         result.status === 'duplicate' ? 'warning' : 'success',
       );
@@ -376,7 +372,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
 
 async function refreshNiftyData(context: FeatureContext = activeContext) {
   try {
-    context.ports.ui.showToast('⟳ Fetching Nifty data...', 2000);
+    context.ports.ui.showToast('âŸ³ Fetching Nifty data...', 2000);
 
     // Fetch fresh Nifty data from API
     const niftyData = await context.ports.marketData.fetchNifty();
@@ -491,7 +487,7 @@ function renderSWPScheduler(): string {
       </div>
 
       <div class="calc-input-group margin-bottom-1-5">
-        <label for="swp-amount">Monthly Withdrawal Amount (₹)</label>
+        <label for="swp-amount">Monthly Withdrawal Amount (â‚¹)</label>
         <input type="number" id="swp-amount" value="${swp.monthlyAmount ?? 0}" min="0">
       </div>
 
@@ -540,11 +536,11 @@ function renderScenarioCompare(context: FeatureContext): string {
       </div>
       <div class="compare-assumptions">
         <div class="calc-input-group">
-          <label for="cmp-${key}-corpus">Current corpus (₹)</label>
+          <label for="cmp-${key}-corpus">Current corpus (â‚¹)</label>
           <input type="number" id="cmp-${key}-corpus" min="0" value="${Math.round(netWorth)}">
         </div>
         <div class="calc-input-group">
-          <label for="cmp-${key}-sip">Monthly SIP (₹)</label>
+          <label for="cmp-${key}-sip">Monthly SIP (â‚¹)</label>
           <input type="number" id="cmp-${key}-sip" min="0" value="${monthlySip}">
         </div>
         <div class="calc-input-group">
@@ -556,7 +552,7 @@ function renderScenarioCompare(context: FeatureContext): string {
           <input type="number" id="cmp-${key}-stepup" min="0" max="50" step="0.1" value="${stepUp}">
         </div>
         <div class="calc-input-group">
-          <label for="cmp-${key}-goal">FI goal (₹)</label>
+          <label for="cmp-${key}-goal">FI goal (â‚¹)</label>
           <input type="number" id="cmp-${key}-goal" min="1" value="${fiGoal}">
         </div>
         <div class="calc-input-group">
@@ -570,7 +566,7 @@ function renderScenarioCompare(context: FeatureContext): string {
   return `
     <div class="calc-card">
       <h3>Scenario Comparison</h3>
-      <p class="calc-info">Compare two FI plans side by side. Outputs below are projections (estimates) based on the assumptions you enter — not guaranteed or actual returns.</p>
+      <p class="calc-info">Compare two FI plans side by side. Outputs below are projections (estimates) based on the assumptions you enter â€” not guaranteed or actual returns.</p>
 
       <div class="compare-grid">
         ${scenarioColumn('a', 'Balanced', 15, 10)}
@@ -681,13 +677,64 @@ function renderCompareResults(results: FIScenarioResult[], skipped: number) {
           'Assumptions used',
           results.map(
             (r) =>
-              `${r.assumptions.annualReturnPercent}% p.a. • ${r.assumptions.annualStepUpPercent}% step-up • ${formatCurrency(r.assumptions.monthlySip)}/mo SIP`,
+              `${r.assumptions.annualReturnPercent}% p.a. â€¢ ${r.assumptions.annualStepUpPercent}% step-up â€¢ ${formatCurrency(r.assumptions.monthlySip)}/mo SIP`,
           ),
         )}
       </tbody>
     </table>
     <p class="compare-disclaimer">Estimates only: projections assume the constant annual return and step-up shown above. Actual market returns will differ; these are not guaranteed or actual returns.${skipped > 0 ? ` ${skipped} scenario(s) skipped due to invalid assumptions.` : ''}</p>
   `;
+}
+
+function labField(id: string, label: string, value: string, step = 'any'): string {
+  return `<div class="calc-input-group"><label for="${id}">${label}</label><input type="number" id="${id}" step="${step}" value="${value}"></div>`;
+}
+
+function renderScenarioLab(): string {
+  return `
+    <div class="calc-card">
+      <h3>Scenario Lab</h3>
+      <p class="calc-info">Deterministic, read-only calculators. Outputs are estimates from your assumptions, not guarantees. Nothing here saves to your portfolio.</p>
+      <div class="compare-assumptions">
+        ${labField('lab-amount', 'Amount (â‚¹)', '100000')}
+        ${labField('lab-rate', 'Annual rate (%)', '6')}
+        ${labField('lab-years', 'Years', '10')}
+        ${labField('lab-payment', 'Monthly payment (â‚¹)', '10000')}
+        ${labField('lab-rent', 'Monthly rent (â‚¹)', '20000')}
+        ${labField('lab-home-price', 'Home price (â‚¹)', '8000000')}
+        ${labField('lab-down-payment', 'Down payment (â‚¹)', '1600000')}
+        ${labField('lab-home-growth', 'Home growth (% p.a.)', '6')}
+        ${labField('lab-volatility', 'Volatility (% p.a.)', '15')}
+        ${labField('lab-seed', 'Seed', '42', '1')}
+      </div>
+      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.75rem;">
+        <button id="lab-inflation-btn" class="btn btn-secondary" type="button">Inflation</button>
+        <button id="lab-debt-btn" class="btn btn-secondary" type="button">Debt payoff</button>
+        <button id="lab-fd-btn" class="btn btn-secondary" type="button">FD ladder</button>
+        <button id="lab-rentbuy-btn" class="btn btn-secondary" type="button">Rent vs buy</button>
+        <button id="lab-salary-btn" class="btn btn-secondary" type="button">Salary growth</button>
+        <button id="lab-stress-btn" class="btn btn-secondary" type="button">Market stress</button>
+        <button id="lab-withdrawal-btn" class="btn btn-secondary" type="button">Withdrawal risk</button>
+      </div>
+      <p id="lab-result" class="calc-info" aria-live="polite">Enter assumptions and run a calculator.</p>
+    </div>`;
+}
+
+function renderLoanPrepay(): string {
+  const loans = Object.entries(D.liabilities ?? {}).filter(([, l]) => l.amount > 0);
+  const options = loans.map(([key, l]) => `<option value="${escapeHtml(key)}">${escapeHtml(l.name || key)} â€” ${formatCurrency(l.amount)}</option>`).join('');
+  return `
+    <div class="calc-card">
+      <h3>Loan Prepayment</h3>
+      <p class="calc-info">Estimate months and interest saved by a one-time prepayment. Uses the loan's rate and EMI from Profile â†’ Liabilities; read-only.</p>
+      ${loans.length ? `
+      <div class="compare-assumptions">
+        <div class="calc-input-group"><label for="prepay-loan">Loan</label><select id="prepay-loan">${options}</select></div>
+        ${labField('prepay-amount', 'Prepay amount (â‚¹)', '100000')}
+      </div>
+      <button id="prepay-run-btn" class="btn btn-primary" type="button">Calculate prepayment impact</button>
+      <p id="prepay-result" class="calc-info" aria-live="polite">Pick a loan and run the calculation.</p>` : '<p class="calc-info">No loans recorded. Add one in Profile â†’ Liabilities with rate and EMI to use this calculator.</p>'}
+    </div>`;
 }
 
 function escapeHtml(value: string): string {

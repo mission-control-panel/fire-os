@@ -21,6 +21,7 @@ let fetchError: string | null = null;
 let calcShares: number | null = null;
 let calcVestingFmv: number | null = null;
 let calcCurrentPrice: number | null = null;
+let calcPriceUserEdited = false;
 let calcSlabRate = 30; // default 30%
 
 export function initEsopModule(containerId: string, context: FeatureContext = activeContext) {
@@ -66,8 +67,12 @@ export function renderEsop(container?: HTMLElement, context: FeatureContext = ac
         hasFetchedValuations = true;
         isFetching = false;
 
-        if (calcCurrentPrice === null) {
-          calcCurrentPrice = results.find(({ quote }) => quote !== null)?.quote?.price ?? null;
+        // Live quote wins over the stale stored seed unless the user typed a price.
+        const livePrice = results.find(({ quote }) => quote !== null)?.quote?.price ?? null;
+        if (livePrice !== null && !calcPriceUserEdited) {
+          calcCurrentPrice = livePrice;
+        } else if (calcCurrentPrice === null) {
+          calcCurrentPrice = livePrice;
         }
 
         // Sync valuation to main state
@@ -103,6 +108,16 @@ export function renderEsop(container?: HTMLElement, context: FeatureContext = ac
     investableAssetsInr: netWorth > 0 ? netWorth : null,
     goalShortfallInr: D.goals.length ? D.goals.reduce((total, goal) => total + Math.max(0, goal.targetToday - goal.currentAmount), 0) : null,
   });
+  // Legacy holdings (Profile ESOP rows) shown as derived grants when no
+  // detailed grants exist — one model on screen, no silent migration write.
+  const legacyGrantRows = (D.esopDetails.grants?.length ?? 0) === 0
+    ? (D.esopDetails.holdings ?? []).map((holding) => ({
+        symbol: holding.symbol || holding.name,
+        quantity: holding.quantity,
+        currency: holding.currency,
+        valueInr: valuationResults.find((r) => r.holding === holding)?.value ?? null,
+      }))
+    : [];
 
   // 2. Trigger Monitor Calculations (general liquidation rules)
   const currentYear = new Date().getFullYear();
@@ -335,6 +350,9 @@ export function renderEsop(container?: HTMLElement, context: FeatureContext = ac
         ${equityPlan.grants.length ? `<div class="equity-grant-list">${equityPlan.grants.map((summary) => `<div class="equity-grant-row">
           <div><strong>${escapeHtml(summary.grant.symbol || 'Unnamed')}</strong><span>${equityInstrumentLabels[summary.grant.kind]} · ${summary.lifecycle}</span></div>
           <div><span>${summary.available} available / ${summary.restricted} restricted</span><span class="equity-status ${summary.valuationStatus}">${summary.valuationStatus === 'current' && summary.valueInr !== null ? formatRupeesAndLakhs(summary.valueInr) : summary.valueInr === null ? 'Unavailable' : summary.valuationStatus}</span></div>
+        </div>`).join('')}</div>` : legacyGrantRows.length ? `<div class="equity-grant-list">${legacyGrantRows.map((row) => `<div class="equity-grant-row">
+          <div><strong>${escapeHtml(row.symbol || 'Unnamed')}</strong><span>Legacy holding (from Profile)</span></div>
+          <div><span>${row.quantity} shares · ${escapeHtml(row.currency)}</span><span class="equity-status">${row.valueInr !== null ? formatRupeesAndLakhs(row.valueInr) : 'Unavailable'}</span></div>
         </div>`).join('')}</div>` : '<p class="empty-state">No detailed grants recorded yet.</p>'}
         <form id="equity-grant-form" class="equity-grant-form" onsubmit="event.preventDefault();">
           <label>Type<select id="equity-kind"><option value="esop">ESOP option</option><option value="rsu">RSU</option><option value="espp">ESPP</option><option value="acquired">Acquired shares</option></select></label>
@@ -347,6 +365,8 @@ export function renderEsop(container?: HTMLElement, context: FeatureContext = ac
           <label>Price<input id="equity-price" type="number" min="0" step="any" required></label>
           <label>Currency<input id="equity-currency" maxlength="10" value="INR" required></label>
           <label>Valuation date<input id="equity-date" type="date" required></label>
+          <label>Salary % to plan (optional)<input id="equity-salary-pct" type="number" min="0" max="100" step="0.1" placeholder="ESPP/ShareSave %"></label>
+          <label>Dividend/share (optional)<input id="equity-dividend" type="number" min="0" step="any" placeholder="Per share"></label>
           <button type="submit" class="btn-refresh">Add grant</button>
         </form>
         <p class="equity-assumptions">${equityPlan.assumptions.map(escapeHtml).join(' ')}</p>
@@ -424,6 +444,7 @@ function attachEsopHandlers() {
       calcShares = sharesVal;
       calcVestingFmv = fmvVal;
       calcCurrentPrice = priceVal;
+      calcPriceUserEdited = true;
       calcSlabRate = slabVal;
       D.esopDetails.liquidationShares = sharesVal;
       D.esopDetails.vestingFmv = fmvVal;
@@ -457,7 +478,12 @@ function attachEsopHandlers() {
     if ((D.esopDetails.grants?.length ?? 0) >= 1 || !['esop', 'rsu', 'espp', 'acquired'].includes(kind) || values.some((item) => !Number.isFinite(item) || item < 0) || !value('equity-symbol') || !value('equity-date') || !value('equity-currency')) return;
     const [grantedQuantity, vestedQuantity, exercisedQuantity, soldQuantity, strikePrice, fairMarketValue] = values;
     if (vestedQuantity > grantedQuantity || exercisedQuantity + soldQuantity > vestedQuantity) return;
-    const newGrant: EquityGrant = { id: crypto.randomUUID?.() ?? `grant-${Date.now()}`, kind, symbol: value('equity-symbol').trim(), currency: value('equity-currency').trim().toUpperCase(), grantedQuantity, vestedQuantity, exercisedQuantity, soldQuantity, strikePrice, fairMarketValue, valuationAsOf: value('equity-date') };
+    const salaryPercent = Number(value('equity-salary-pct'));
+    const dividendPerShare = Number(value('equity-dividend'));
+    const sharePlan = (Number.isFinite(salaryPercent) && salaryPercent > 0 && salaryPercent <= 100) || (Number.isFinite(dividendPerShare) && dividendPerShare > 0)
+      ? { ...(Number.isFinite(salaryPercent) && salaryPercent > 0 ? { salaryPercent } : {}), ...(Number.isFinite(dividendPerShare) && dividendPerShare > 0 ? { dividendPerShare, dividendCurrency: value('equity-currency').trim().toUpperCase() } : {}) }
+      : undefined;
+    const newGrant: EquityGrant = { id: crypto.randomUUID?.() ?? `grant-${Date.now()}`, kind, symbol: value('equity-symbol').trim(), currency: value('equity-currency').trim().toUpperCase(), grantedQuantity, vestedQuantity, exercisedQuantity, soldQuantity, strikePrice, fairMarketValue, valuationAsOf: value('equity-date'), ...(sharePlan ? { sharePlan } : {}) };
     D.esopDetails.grants = [...(D.esopDetails.grants ?? []), newGrant];
     debounceSave(true);
   });

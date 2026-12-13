@@ -1,7 +1,7 @@
 import Papa from 'papaparse';
 
 import type { FeatureContext } from '../../core/feature-context';
-import type { DematHolding, Holding, Liability, OtherHolding, SIPFund } from '../../types/portfolio';
+import type { DematHolding, GovSchemeHolding, Holding, Liability, OtherHolding, PhysicalGoldHolding, RealtyHolding, RecurringDeposit, RetirementAccount, SgbHolding, SIPFund } from '../../types/portfolio';
 import {
   PERSISTED_STATE_KEYS,
   normalizePersistedState,
@@ -40,7 +40,13 @@ type CsvCategory =
   | { kind: 'amount'; section: AmountSection }
   | { kind: 'other' }
   | { kind: 'demat' }
-  | { kind: 'liability' };
+  | { kind: 'liability' }
+  | { kind: 'rd' }
+  | { kind: 'sgb' }
+  | { kind: 'physicalGold' }
+  | { kind: 'govScheme' }
+  | { kind: 'retirementAccount' }
+  | { kind: 'realty' };
 
 /** Only the state sections a CSV file can produce; everything else stays absent. */
 interface Draft {
@@ -53,6 +59,11 @@ interface Draft {
   otherHoldings?: Record<string, OtherHolding>;
   demat?: Record<string, DematHolding>;
   liabilities?: Record<string, Liability>;
+  rd?: Record<string, RecurringDeposit>;
+  gold?: { sgb: SgbHolding[]; physical: PhysicalGoldHolding[] };
+  govSchemes?: GovSchemeHolding[];
+  retirementAccounts?: RetirementAccount[];
+  realty?: RealtyHolding[];
 }
 
 type NumberCell = { ok: true; value?: number } | { ok: false };
@@ -69,6 +80,12 @@ function categorize(category: string): CsvCategory | null {
     case 'Other': return { kind: 'other' };
     case 'Demat': return { kind: 'demat' };
     case 'Liability': return { kind: 'liability' };
+    case 'RD': return { kind: 'rd' };
+    case 'SGB': return { kind: 'sgb' };
+    case 'Physical gold': return { kind: 'physicalGold' };
+    case 'Gov scheme': return { kind: 'govScheme' };
+    case 'Retirement account': return { kind: 'retirementAccount' };
+    case 'Real estate': return { kind: 'realty' };
     default: return null;
   }
 }
@@ -250,6 +267,61 @@ export function parsePortfolioCsv(text: string): CsvImportPreview {
           return;
         }
         (draft.liabilities ??= {})[`liability${count}`] = { name, amount };
+        break;
+      }
+      case 'rd': {
+        const monthlyAmount = requireNumber(monthly, 'Monthly contribution');
+        if (monthlyAmount === null) return;
+        const count = nextCount(counts, 'rd');
+        if (count > MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} RDs can be imported.`); return; }
+        // Export has no rate/date columns; imported RDs start today with a 12-month horizon.
+        const today = new Date().toISOString().slice(0, 10);
+        const maturity = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+        (draft.rd ??= {})[`rd${count}`] = { bank: name, monthlyAmount, ratePercent: 0, startDate: today, maturityDate: maturity };
+        break;
+      }
+      case 'sgb': {
+        const grams = requireNumber(units, 'Units');
+        const amount = requireNumber(value, 'Value');
+        if (grams === null || amount === null) return;
+        const gold = (draft.gold ??= { sgb: [], physical: [] });
+        if (gold.sgb.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} SGB tranches can be imported.`); return; }
+        const today = new Date().toISOString().slice(0, 10);
+        const maturity = new Date(Date.now() + 8 * 365 * 86_400_000).toISOString().slice(0, 10);
+        gold.sgb.push({ tranche: name, grams, purchasePricePerGram: grams > 0 ? amount / grams : 0, issueDate: today, maturityDate: maturity });
+        break;
+      }
+      case 'physicalGold': {
+        const grams = requireNumber(units, 'Units');
+        if (grams === null) return;
+        const gold = (draft.gold ??= { sgb: [], physical: [] });
+        if (gold.physical.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} physical gold items can be imported.`); return; }
+        gold.physical.push({ kind: 'other', grams, purityKarat: 24, label: name, ...(costBasis.ok && costBasis.value !== undefined ? { purchasePrice: costBasis.value } : value.ok && value.value !== undefined ? { purchasePrice: value.value } : {}) });
+        break;
+      }
+      case 'govScheme': {
+        const amount = requireNumber(value, 'Value');
+        if (amount === null) return;
+        const schemes = (draft.govSchemes ??= []);
+        if (schemes.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} gov schemes can be imported.`); return; }
+        const scheme = (['PPF', 'SSY', 'NSC', 'MIS'].includes(name) ? name : 'other') as GovSchemeHolding['scheme'];
+        schemes.push({ scheme, balance: amount });
+        break;
+      }
+      case 'retirementAccount': {
+        const amount = requireNumber(value, 'Value');
+        if (amount === null) return;
+        const accounts = (draft.retirementAccounts ??= []);
+        if (accounts.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} retirement accounts can be imported.`); return; }
+        accounts.push({ kind: 'other', label: name, balance: amount, ...(monthly.ok && monthly.value !== undefined ? { monthlyContribution: monthly.value } : {}) });
+        break;
+      }
+      case 'realty': {
+        const amount = requireNumber(value, 'Value');
+        if (amount === null) return;
+        const properties = (draft.realty ??= []);
+        if (properties.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} properties can be imported.`); return; }
+        properties.push({ name, kind: 'other', purchasePrice: amount, currentValue: amount });
         break;
       }
     }

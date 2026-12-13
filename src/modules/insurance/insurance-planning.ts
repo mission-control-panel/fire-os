@@ -94,9 +94,11 @@ export function assessInsuranceNeeds(input: InsuranceNeedsInput): InsuranceNeeds
   const hasConditionalTopUp = (input.policies ?? []).some((policy) => policy.kind === 'health' && policy.topUpCover > 0 && policy.deductible > 0);
   return {
     status: incomplete ? 'insufficient-data' : 'available',
-    requiredTermCover: incomplete ? null : requiredTermCover,
+    // Partial coverage: numeric need computed with accessible=0 when unknown;
+    // status flag carries the caveat instead of nulling the whole estimate.
+    requiredTermCover,
     currentTermCover,
-    termGap: incomplete ? null : Math.max(0, requiredTermCover - currentTermCover),
+    termGap: Math.max(0, requiredTermCover - currentTermCover),
     requiredHealthCover,
     currentHealthCover,
     healthGap: Math.max(0, requiredHealthCover - currentHealthCover),

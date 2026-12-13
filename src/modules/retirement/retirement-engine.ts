@@ -52,6 +52,12 @@ export interface RetirementAssetValues {
   bonds: number;
   demat: number;
   otherHoldings: number;
+  /** Optional new sections; absent = 0 so legacy callers stay valid. */
+  rd?: number;
+  gold?: number;
+  govSchemes?: number;
+  retirementAccounts?: number;
+  realty?: number;
 }
 
 export interface DefaultRetirementProjectionInput extends RetirementAssetValues {
@@ -61,6 +67,8 @@ export interface DefaultRetirementProjectionInput extends RetirementAssetValues 
   monthlyContribution: number;
   taxRate: number;
   dataComplete: boolean;
+  /** User assumptions (fractions); defaults 10% return / 6% inflation / 4% withdrawal / 10% step-up. */
+  assumptions?: { expectedReturn?: number; inflation?: number; withdrawalRate?: number; sipStepUp?: number };
 }
 
 export interface RetirementProjection {
@@ -134,6 +142,11 @@ export function retirementAssetsFromValues(values: RetirementAssetValues): Retir
     { id: 'bonds', value: values.bonds, classification: 'investable' },
     { id: 'demat', value: values.demat, classification: 'investable' },
     { id: 'otherHoldings', value: values.otherHoldings, classification: 'illiquid' },
+    { id: 'rd', value: values.rd ?? 0, classification: 'liquid' },
+    { id: 'gold', value: values.gold ?? 0, classification: 'liquid' },
+    { id: 'govSchemes', value: values.govSchemes ?? 0, classification: 'restricted' },
+    { id: 'retirementAccounts', value: values.retirementAccounts ?? 0, classification: 'restricted' },
+    { id: 'realty', value: values.realty ?? 0, classification: 'illiquid' },
   ];
 }
 
@@ -145,16 +158,18 @@ export function projectDefaultRetirement(input: DefaultRetirementProjectionInput
     retirementAge: Math.max(input.currentAge, input.currentAge + 10),
     lifeExpectancy: 85,
     annualExpenses: input.annualExpenses,
-    annualInflation: 0.06,
-    expectedReturn: 0.1,
-    withdrawalRate: 0.04,
+    annualInflation: input.assumptions?.inflation ?? 0.06,
+    expectedReturn: input.assumptions?.expectedReturn ?? 0.1,
+    withdrawalRate: input.assumptions?.withdrawalRate ?? 0.04,
     annualContribution: input.monthlyContribution * 12,
-    annualContributionGrowth: 0.1,
+    annualContributionGrowth: input.assumptions?.sipStepUp ?? 0.1,
     taxRate: input.taxRate,
   });
+  // Partial coverage: keep the computed projection (priced subset only) and
+  // flag incomplete data via uncertainty/reason instead of masking to unavailable.
   return input.dataComplete
     ? projection
-    : { ...projection, status: 'unavailable', uncertainty: 'insufficient-data', reason: 'missing-market-data' };
+    : { ...projection, uncertainty: 'insufficient-data', reason: 'missing-market-data' };
 }
 
 function validInput(input: RetirementProjectionInput): boolean {

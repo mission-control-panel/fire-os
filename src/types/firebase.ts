@@ -44,6 +44,13 @@ export interface PortfolioData {
   otherHoldings?: FireOSState['otherHoldings'];
   liabilities?: FireOSState['liabilities'];
   demat?: FireOSState['demat'];
+  rd?: FireOSState['rd'];
+  gold?: FireOSState['gold'];
+  govSchemes?: FireOSState['govSchemes'];
+  retirementAccounts?: FireOSState['retirementAccounts'];
+  realty?: FireOSState['realty'];
+  budgets?: FireOSState['budgets'];
+  expenseCategories?: FireOSState['expenseCategories'];
   nav?: FireOSState['nav'];
   niftyHigh?: number;
   niftyData?: NiftyData;
@@ -130,6 +137,7 @@ const persistedFields = new Set<keyof PortfolioData | 'assistant'>([
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
   'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+  'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories',
 ]);
 
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {

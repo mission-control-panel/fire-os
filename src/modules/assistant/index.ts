@@ -7,6 +7,7 @@
  */
 
 import type { FeatureContext } from '../../core/feature-context';
+import { runAssistantTool } from '../../lib/assistant/tools';
 import {
   appendAssistantAction,
   applyAssistantProposal,
@@ -273,10 +274,18 @@ function buildAssistantHTML(): string {
           }</span>
         </div>
         <p id="assistant-data-freshness" class="assistant-data-freshness" aria-live="polite"></p>
+        <p id="assistant-signin-gate" class="assistant-exact-warning" role="note" hidden>
+          Free-text chat needs sign-in. Quick checks below run instantly on this device — no sign-in needed.
+        </p>
         <div class="assistant-starters">
-          <button type="button" data-assistant-starter="What is my current net worth breakdown?">Net worth breakdown</button>
-          <button type="button" data-assistant-starter="What is the single most important next step for my FIRE plan?">Next best step</button>
-          <button type="button" data-assistant-starter="How concentrated is my portfolio?">Portfolio concentration</button>
+          <button type="button" data-assistant-tool="portfolio_summary">Net worth breakdown</button>
+          <button type="button" data-assistant-tool="allocation_drift">Allocation drift</button>
+          <button type="button" data-assistant-tool="emergency_runway">Emergency runway</button>
+          <button type="button" data-assistant-tool="retirement_projection">Retirement projection</button>
+          <button type="button" data-assistant-tool="goals_progress">Goals progress</button>
+          <button type="button" data-assistant-tool="insurance_gap">Insurance gap</button>
+          <button type="button" data-assistant-starter="What is the single most important next step for my FIRE plan?">Next best step (AI)</button>
+          <button type="button" data-assistant-starter="How concentrated is my portfolio?">Portfolio concentration (AI)</button>
         </div>
         <deep-chat id="fireos-deep-chat"></deep-chat>
         <div class="assistant-attachments" aria-live="polite"></div>
@@ -341,6 +350,29 @@ function wireListeners(root: HTMLElement): void {
     button.addEventListener('click', () => {
       chat?.submitUserMessage({ text: button.dataset.assistantStarter ?? '' });
     });
+  });
+
+  // Instant local tools: deterministic engines on this device, no LLM call.
+  root.querySelectorAll<HTMLButtonElement>('[data-assistant-tool]').forEach((button) => {
+    button.addEventListener('click', () => {
+      if (!activeContext) return;
+      const tool = button.dataset.assistantTool ?? '';
+      const result = runAssistantTool(activeContext.state, tool);
+      const attachments = root.querySelector('.assistant-attachments') as HTMLElement | null;
+      if (attachments) {
+        const lines = Object.entries(result.data)
+          .map(([key, value]) => `${key}: ${typeof value === 'object' ? JSON.stringify(value) : String(value)}`)
+          .join('\n');
+        appendMessage(attachments, 'assistant-tool-result', `${tool} (${result.provenance.source}, valuation ${result.provenance.valuationStatus}):\n${lines}`);
+      }
+    });
+  });
+
+  // Guest gate: show sign-in note when no Firebase user (chat itself still
+  // fails closed with a clear message via handleDeepChatRequest).
+  void currentIdToken().then((token) => {
+    const gate = root.querySelector<HTMLElement>('#assistant-signin-gate');
+    if (gate) gate.hidden = token !== null;
   });
 
   root.querySelector('#undo-assistant-btn')?.addEventListener('click', handleUndo);

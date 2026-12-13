@@ -9,6 +9,7 @@ export interface CASHolding {
   type: 'soa' | 'demat';
   identifier: string;   // folioNo (soa) or clientId (demat)
   schemeName: string;
+  schemeCode: string;   // MFAPI scheme code when present in CAS row text, else ''
   investedValue: number;
   balanceUnits: number;
   navDate: string;      // YYYY-MM-DD, empty string if unavailable
@@ -124,10 +125,12 @@ function parseTableSection(
       .sort((a, b) => a.x - b.x);
 
     // valItems in x-order: investedValue[0], balanceUnits[1], nav[2], marketValue[3], gainLossAbs[4]
+    const schemeCodeMatch = combinedName.match(/\b(\d{5,6})\b/);
     current = {
       type: sectionType,
       identifier: identifierItem.str.trim(),
       schemeName: combinedName,
+      schemeCode: schemeCodeMatch ? schemeCodeMatch[1] : '',
       investedValue: parseAmount(valItems[0]?.str ?? ''),
       balanceUnits: parseAmount(valItems[1]?.str ?? ''),
       navDate: parseDate(dateItems[0]?.str ?? ''),

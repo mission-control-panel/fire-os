@@ -85,3 +85,7 @@ worker/.dev.vars
 
 # Local MCP client config (per-machine, may reference local tokens)
 .mcp.json
+
+# Local reference clones (never commit)
+.reference/
+

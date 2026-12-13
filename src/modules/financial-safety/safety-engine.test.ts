@@ -38,9 +38,23 @@ describe('liquidity safety engine', () => {
 
     expect(missingExpenses.reason).toBe('expenses-missing');
     expect(missingExpenses.runwayMonths).toBeNull();
-    expect(stale.status).toBe('insufficient-data');
+    // Partial coverage: stale-only assets contribute nothing accessible, so
+    // runway stays null (never a fabricated 0) and unknownValue is surfaced.
     expect(stale.runwayMonths).toBeNull();
     expect(stale.unknownValue).toBe(300_000);
+  });
+
+  it('computes runway from current assets when another asset is stale', () => {
+    const result = analyzeLiquidity({
+      monthlyEssentialExpenses: 50_000,
+      assets: [
+        { id: 'fd', kind: 'fixed-deposit', value: 600_000, valuation: 'current' },
+        { id: 'fund', kind: 'liquid-fund', value: 300_000, valuation: 'stale' },
+      ],
+    });
+    expect(result.status).toBe('available');
+    expect(result.runwayMonths).toBe(12);
+    expect(result.unknownValue).toBe(300_000);
   });
 
   it('treats a zero profile expense default as missing through the portfolio adapter', () => {
@@ -64,9 +78,22 @@ describe('liquidity safety engine', () => {
     state.sip = { fund: { name: 'Fund', schemeCode: 'missing', units: 10, startDate: '2025-01', monthlyAmount: 1_000 } };
     state.nav = { missing: { schemeCode: 'missing', nav: 0, timestamp: new Date().toISOString(), ttl: 3_600_000 } };
     const report = portfolioSafetyReport(state);
-    expect(report.liquidity.status).toBe('insufficient-data');
+    // Partial coverage: no current accessible assets -> no runway, crash null.
     expect(report.liquidity.runwayMonths).toBeNull();
     expect(report.crash.levels.every(level => level.amount === null)).toBe(true);
+  });
+
+  it('does not double-count core FD/EPF rows mirrored in otherHoldings', () => {
+    const state = initializeState();
+    state.profile.annualExpenses = 50_000;
+    state.fd = { fd: { amount: 600_000, currency: 'INR' } };
+    state.otherHoldings = {
+      otherHolding51: { name: 'Fixed Deposits', amount: 600_000, annualReturn: 9 },
+      otherHolding52: { name: 'EPF', amount: 194_000, annualReturn: 8.25 },
+    };
+    const report = portfolioSafetyReport(state);
+    expect(report.liquidity.accessibleValue).toBe(600_000);
+    expect(report.liquidity.runwayMonths).toBe(12);
   });
 });
 
@@ -102,7 +129,7 @@ describe('crash protocol', () => {
     expect(result.levels.every(level => level.amount === null)).toBe(true);
   });
 
-  it('blocks deployment for incomplete valuation coverage and guards overflow', () => {
+  it('deploys from current assets only under partial coverage and guards overflow', () => {
     const liquidity = analyzeLiquidity({
       monthlyEssentialExpenses: 50_000,
       assets: [
@@ -110,8 +137,10 @@ describe('crash protocol', () => {
         { id: 'stale', kind: 'liquid-fund', value: 500_000, valuation: 'stale' },
       ],
     });
-    const blocked = analyzeCrashProtocol({ liquidity, currentDrawdownPercent: 20 });
-    expect(blocked.levels.every(level => level.amount === null)).toBe(true);
+    const partial = analyzeCrashProtocol({ liquidity, currentDrawdownPercent: 20 });
+    // Crash fund from current cash only: 1,000,000 - 12mo reserve (600,000).
+    expect(partial.crashFund).toBe(400_000);
+    expect(partial.levels.every(level => level.amount !== null)).toBe(true);
 
     const huge = analyzeCrashProtocol({
       liquidity: analyzeLiquidity({
@@ -207,6 +236,6 @@ describe('portfolio adapter', () => {
     state.demat = { stock: { isin: 'INE000A01036', quantity: 1, currentValue: 1_000_000, name: 'Stock' } };
     const report = portfolioSafetyReport(state);
     expect(report.liquidity.accessibleValue).toBe(0);
-    expect(report.liquidity.runwayMonths).toBe(0);
+    expect(report.liquidity.runwayMonths).toBeNull();
   });
 });

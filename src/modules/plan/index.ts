@@ -5,6 +5,7 @@ import { renderNetWorthHistory } from './net-worth-history';
 import { renderMilestones } from './milestones';
 import { renderPlainEnglishSummary } from './plain-english';
 import { renderCashflowSummary } from './cashflow-summary';
+import { filterReminders, generateReminders, type ReminderKind, type ReminderPriority } from './reminders';
 import { formatCurrency } from '../../lib/formatters';
 import './styles.css';
 
@@ -12,9 +13,7 @@ let containerId = 'plan';
 let activeContext = createFeatureContext();
 let D = activeContext.state;
 
-// ponytail: assumptions are fixed constants until Profile exposes a return/step-up input
-const ASSUMED_ANNUAL_RETURN = 0.17;
-const ASSUMED_SIP_STEP_UP = 0.1;
+import { resolveAssumptions } from '../../types/portfolio';
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
@@ -54,13 +53,14 @@ export function renderPlan(context: FeatureContext = activeContext) {
   );
   const fiProgressPct = fiTarget > 0 ? Math.min((netWorth / fiTarget) * 100, 100) : 0;
   const goalIsDefault = !D.profile?.fiTarget;
+  const assumptions = resolveAssumptions(D.profile);
   const baseScenario = context.ports.calculations.calculateFIAge({
     currentCorpus: netWorth,
     monthlyAmount: totalMonthlyAmount,
     targetCorpus: fiTarget,
-    cagr: ASSUMED_ANNUAL_RETURN,
+    cagr: assumptions.expectedReturn,
     currentAge,
-    annualStepUp: ASSUMED_SIP_STEP_UP,
+    annualStepUp: assumptions.sipStepUp,
   });
 
   const goalCards = (D.goals ?? [])
@@ -110,6 +110,22 @@ export function renderPlan(context: FeatureContext = activeContext) {
               ${renderActionItems(D)}
             </div>
           </section>
+
+          <section class="plan-card">
+            <h2 class="plan-card-title">Reminders</h2>
+            <div class="plan-actions-container">
+              <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.75rem;">
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="all">All</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="overdue">Overdue</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="due-soon">Next 30 days</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="upcoming">Next 90 days</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="insurance">Insurance</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="loan">Loans</button>
+                <button type="button" class="btn-secondary reminder-filter-btn" data-reminder-filter="fd">FD/RD</button>
+              </div>
+              <div id="reminders-list">${renderRemindersList('all')}</div>
+            </div>
+          </section>
         </div>
         
         <div class="plan-col">
@@ -137,7 +153,7 @@ export function renderPlan(context: FeatureContext = activeContext) {
               <div class="plan-progress-fill" style="width:${fiProgressPct.toFixed(0)}%"></div>
             </div>
             <p class="plan-progress-note">${fiProjectionNote}</p>
-            <p class="plan-assumptions">Estimate: assumes ${Math.round(ASSUMED_ANNUAL_RETURN * 100)}% a year return and your SIP rising ${Math.round(ASSUMED_SIP_STEP_UP * 100)}% each year, from ${formatCurrency(totalMonthlyAmount, 0)}/mo. Actual returns will differ.</p>
+            <p class="plan-assumptions">Estimate: assumes ${Math.round(assumptions.expectedReturn * 100)}% a year return and your SIP rising ${Math.round(assumptions.sipStepUp * 100)}% each year, from ${formatCurrency(totalMonthlyAmount, 0)}/mo. Actual returns will differ.</p>
             ${goalIsDefault ? `<p class="plan-assumptions plan-assumptions--hint">Goal is the default ${formatCurrency(fiTarget, 0)} — set your own in Profile.</p>` : ''}
           </section>
           
@@ -149,6 +165,12 @@ export function renderPlan(context: FeatureContext = activeContext) {
 
   // Attach event listeners for dynamic components
   attachHealthBannerListeners();
+  el.querySelectorAll<HTMLButtonElement>('.reminder-filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const list = el.querySelector('#reminders-list');
+      if (list) list.innerHTML = renderRemindersList(btn.dataset.reminderFilter ?? 'all');
+    });
+  });
   
   // Attach listeners for action checkboxes to update state
   const checkboxes = el.querySelectorAll('.action-checkbox');
@@ -169,6 +191,20 @@ export function renderPlan(context: FeatureContext = activeContext) {
       }
     });
   });
+}
+
+function renderRemindersList(filter: string): string {
+  const all = generateReminders(D);
+  const kindFilters: ReminderKind[] = ['fd', 'rd', 'insurance', 'loan', 'tax', 'swp', 'goal', 'watchdog', 'gov', 'gold'];
+  const rows = (kindFilters.includes(filter as ReminderKind)
+    ? filterReminders(all, filter as ReminderKind)
+    : filterReminders(all, filter as 'all' | ReminderPriority));
+  if (rows.length === 0) return '<p class="plan-assumptions">No reminders in this window. Add maturity/expiry dates in Profile to populate this list.</p>';
+  return rows.map((r) => `
+    <div style="display:flex;justify-content:space-between;gap:1rem;padding:0.4rem 0;border-bottom:1px solid var(--border-primary);">
+      <span><strong>${escapeHtml(r.title)}</strong> <span class="plan-assumptions">${escapeHtml(r.detail)}</span></span>
+      <span style="white-space:nowrap;">${escapeHtml(r.dueDate)}${r.amount !== undefined ? ` • ${formatCurrency(r.amount, 0)}` : ''} • ${escapeHtml(r.priority)}</span>
+    </div>`).join('');
 }
 
 export function teardownPlan() {

@@ -128,6 +128,44 @@ export async function fetchNAV(schemeCode: string): Promise<number | null> {
   return fetchPromise;
 }
 
+export interface SchemeSearchResult {
+  schemeCode: string;
+  schemeName: string;
+}
+
+/**
+ * Search MFAPI schemes by name fragment (Worker proxy when configured,
+ * direct MFAPI fallback otherwise — same pattern as navUrl). Returns []
+ * on any failure; callers treat empty as "no suggestions".
+ */
+export async function searchSchemes(query: string): Promise<SchemeSearchResult[]> {
+  const q = query.trim();
+  if (q.length < 4) return [];
+  const url = import.meta.env.VITE_ASSISTANT_API_URL?.trim()
+    ? workerUrl(`/api/market/schemes/search?q=${encodeURIComponent(q)}`)
+    : `${MFAPI_BASE_URL}/search?q=${encodeURIComponent(q)}`;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) return [];
+    const payload = (await response.json()) as unknown;
+    const rows = Array.isArray(payload)
+      ? payload
+      : Array.isArray((payload as { results?: unknown })?.results)
+        ? ((payload as { results: unknown[] }).results)
+        : [];
+    return rows
+      .filter((row): row is Record<string, unknown> => Boolean(row) && typeof row === 'object')
+      .map((row) => ({
+        schemeCode: String(row.schemeCode ?? row.scheme_code ?? ''),
+        schemeName: String(row.schemeName ?? row.scheme_name ?? ''),
+      }))
+      .filter((row) => row.schemeCode && row.schemeName)
+      .slice(0, 20);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Get cached NAV without attempting fresh fetch
  * Returns null if no valid cache entry exists

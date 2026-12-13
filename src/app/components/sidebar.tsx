@@ -34,14 +34,13 @@ const ROUTE_ICONS: Record<string, ComponentType<{ size?: number; 'aria-hidden'?:
 /**
  * Primary navigation.
  *
- * Route links expose `aria-current="page"` for the active route. Profile uses a
- * computed Link because `/profile` is an alias for `/`; the remaining routes use
- * exact-match NavLinks. Accessible names are exactly Profile, Dashboard,
- * Calculators, Insurance, Plan, Goals, ESOP and Assistant.
+ * Route links expose `aria-current="page"` for the active route. Dashboard is
+ * active on both `/` (landing alias) and `/dashboard`; all other routes use
+ * exact-match NavLinks.
  */
 export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: () => void }) {
   const location = useLocation();
-  const profileActive = location.pathname === '/' || location.pathname === '/profile';
+  const dashboardActive = location.pathname === '/' || location.pathname === '/dashboard';
 
   const linkClass = (active: boolean) =>
     [
@@ -68,13 +67,13 @@ export function Sidebar({ navId, onNavigate }: { navId?: string; onNavigate?: ()
         Workspace
       </p>
       {ROUTE_META.map((meta) => (
-        meta.path === '/' ? (
+        meta.id === 'dashboard' ? (
           <Link
             key={meta.id}
             to={meta.path}
-            aria-current={profileActive ? 'page' : undefined}
+            aria-current={dashboardActive ? 'page' : undefined}
             onClick={onNavigate}
-            className={linkClass(profileActive)}
+            className={linkClass(dashboardActive)}
           >
             {renderLabel(meta)}
           </Link>

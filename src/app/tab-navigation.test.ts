@@ -25,9 +25,9 @@ describe('resolveTabTarget', () => {
     expect(resolveTabTarget(registry, '/missing', '#plan')).toBe('plan');
   });
 
-  it('defaults to profile for the root and for unknown targets', () => {
-    expect(resolveTabTarget(registry, '/', '')).toBe('profile');
-    expect(resolveTabTarget(registry, '/missing', '#nope')).toBe('profile');
-    expect(resolveTabTarget(registry, '', '#missing')).toBe('profile');
+  it('defaults to dashboard for the root and for unknown targets', () => {
+    expect(resolveTabTarget(registry, '/', '')).toBe('dashboard');
+    expect(resolveTabTarget(registry, '/missing', '#nope')).toBe('dashboard');
+    expect(resolveTabTarget(registry, '', '#missing')).toBe('dashboard');
   });
 });

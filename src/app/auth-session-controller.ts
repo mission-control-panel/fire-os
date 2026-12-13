@@ -9,7 +9,7 @@ import { analyzeCrashProtocol, portfolioSafetyReport } from '../modules/financia
 import { applyPersistedState } from '../types/state';
 import { applyEnvelopeToState, buildEnvelopeFromState, mergeEnvelopes } from '../lib/merge';
 import { persistPortfolioState } from '../lib/storage';
-import { syncStatusStore } from '../core/stores';
+import { sessionReadyStore, syncStatusStore } from '../core/stores';
 import { SyncCoordinator } from '../lib/syncCoordinator';
 import type { CrashAlert } from '../modules/api/nifty-monitor';
 
@@ -48,11 +48,30 @@ export interface AuthSessionControllerDependencies {
 export class AuthSessionController {
   private guestSessionActive = false;
   private authPromptRequested = false;
+  private readyPromise: Promise<void>;
+  private resolveReady: () => void = () => undefined;
+  private readySettled = false;
 
-  constructor(private readonly dependencies: AuthSessionControllerDependencies) {}
+  constructor(private readonly dependencies: AuthSessionControllerDependencies) {
+    this.readyPromise = new Promise<void>((resolve) => {
+      this.resolveReady = resolve;
+    });
+  }
 
   get isGuestSessionActive(): boolean {
     return this.guestSessionActive;
+  }
+
+  /** Resolves once the first auth session has fully handled (scope loaded). */
+  whenReady(): Promise<void> {
+    return this.readyPromise;
+  }
+
+  private markReady(): void {
+    if (this.readySettled) return;
+    this.readySettled = true;
+    sessionReadyStore.set(true);
+    this.resolveReady();
   }
 
   start(): void {
@@ -123,6 +142,14 @@ export class AuthSessionController {
   }
 
   private async handleAuthSession(session: AuthSession): Promise<void> {
+    try {
+      await this.handleAuthSessionInner(session);
+    } finally {
+      this.markReady();
+    }
+  }
+
+  private async handleAuthSessionInner(session: AuthSession): Promise<void> {
     const { authCoordinator, portfolioSession, state } = this.dependencies;
     const { user } = session;
     if (this.guestSessionActive && !user) return;

@@ -6,6 +6,7 @@ import {
   getNAVCacheMap,
   fetchNiftyHistory,
   fetchNAVHistory,
+  fetchGoldSpot,
 } from '../modules/api';
 import { fetchCurrencyToInr, fetchEsopValuations, fetchStockQuote } from '../modules/api/esop';
 import { totalNetWorth, sipStatus, fiProgress, floatIndicator, portfolioComposition, attributeNetWorthChange, esopConcentration } from '../modules/dashboard/kpis';
@@ -84,6 +85,7 @@ export interface FeatureMarketDataPort {
   convertCurrency: typeof convertCurrency;
   fetchNiftyHistory: typeof fetchNiftyHistory;
   fetchNAVHistory: typeof fetchNAVHistory;
+  fetchGoldSpot: typeof fetchGoldSpot;
   refreshPortfolioNAVs: (state: FireOSState) => Promise<void>;
 }
 
@@ -178,6 +180,7 @@ export function createFeaturePorts(): FeaturePorts {
       convertCurrency,
       fetchNiftyHistory,
       fetchNAVHistory,
+      fetchGoldSpot,
       refreshPortfolioNAVs,
     },
   };

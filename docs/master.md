@@ -118,7 +118,9 @@ previous identity being applied to the next one.
 
 `FireOSState` is defined in `src/types/state.ts`; persisted top-level fields are
 allowlisted by `PERSISTED_STATE_KEYS`. Major sections: `profile`; MF and SIP
-fund maps; FD, EPF, ESOP, bonds, custom assets, liabilities and demat; NAV/Nifty/
+fund maps; FD, EPF, ESOP, bonds, custom assets, liabilities and demat; RD,
+gold (SGB + physical), gov schemes (PPF/SSY/NSC/MIS), retirement accounts
+(EPF/VPF/NPS), realty, budgets and expense categories; NAV/Nifty/
 FX caches; benchmark tracker; general planning `goals`; fund watchdog inputs; SWP
 and tax calendar; expenses; net-worth history; completed actions and milestones;
 insurance; ESOP detail/vesting, optional typed employee-equity grants and
@@ -265,8 +267,18 @@ Core formulas and their code locations:
 
 SWP previews never mutate holdings, expenses, or schedules. Manual recording is a
 separate explicit action; automatic monthly execution uses a month idempotency key.
-Missing or stale NAVs block a plan rather than being treated as zero, and a
-shortfall records only the reconciled amount actually redeemed.
+Missing NAVs are never treated as zero. Engines use partial coverage: retirement,
+liquidity/runway, crash deployment, SIP P&L/XIRR and insurance gaps compute over
+the priced/current subset and label coverage (`uncertainty: 'insufficient-data'`,
+`unknownValue`, coverage %) instead of masking to Unavailable; a shortfall records
+only the reconciled amount actually redeemed. Scheme codes flow from CAS rows
+(parser extracts the numeric token) and from MFAPI name search
+(`GET /api/market/schemes/search`, Profile datalist); funds with units but no
+code warn on save. React mounts only after the first auth session resolves
+(`AuthSessionController.whenReady()` via the bootstrap seam), so cold loads never
+flash the empty guest shell. The 80C EPF contribution persists in
+`taxCalendar.epfAnnualContribution` (legacy bare localStorage key migrates on
+read). Default fund-bucket targets seed (40/20/15/10/15) when never customized.
 
 These are app calculation semantics, including simplifications and defaults;
 they do not imply external trade execution. SWP modifies simulated portfolio
@@ -294,16 +306,40 @@ with a default of 0 when not set. Read [UI](ui.md) for tab-level logic and addit
   lives in `chart-data.ts`, and the route refreshes NAVs/FX and benchmark
   history once on mount. Cashflow/data trust panels, goals,
   and conditional SWP and expense widgets.
-- **Planning Tools** (`src/modules/calculators/`): crash protocol, emergency
-  runway, SIP pause, LTCG tax planner, SWP scheduler, allocation rebalancing and
-  side-by-side scenario comparison. The isolated Scenario Lab adds bounded
+- **Planning Tools** (`src/modules/calculators/`): five tabs — Crash Protocol,
+  Tax Planner, SWP Scheduler, Scenario, Loan Prepay. Emergency Runway and
+  Analytics were removed as duplicates (both live on the Dashboard); SIP Pause
+  folded into the Scenario tab. The isolated Scenario Lab adds bounded
   deterministic inflation, debt-payoff, FD-ladder, rent-versus-buy,
   salary-growth and seeded market-stress/withdrawal calculations; it never
-  mutates portfolio state.
+  mutates portfolio state. All seven Scenario Lab functions are wired in the
+  Scenario tab; the Loan Prepay tab estimates prepayment impact from
+  Profile liability rate/EMI (read-only).
 - **Investment analytics** (`src/modules/analytics/`): read-only currency and
   sector exposure, concentration, explicitly sourced fund overlap and weighted
-  expense ratios. Historical volatility and max drawdown require an ordered,
-  positive real series; missing metadata remains an insufficient-data result.
+  expense ratios, mounted on Dashboard (AnalyticsSummary) over priced MF/SIP
+  holdings. Historical volatility and max
+  drawdown require an ordered, positive real series; missing metadata remains
+  an insufficient-data result. Deterministic fund verdicts
+  (`verdicts.ts`: HOLD/WATCH/SWITCH from watchdog, alpha-tracker and
+  concentration rules, always shown with reasons) and a monthly-baseline
+  Nifty dip banner (`dip-alert.ts`, ≥3% from month's first level) live here too.
+- **Deposits, gold, schemes, loans, realty** (`src/modules/deposits/`,
+  `src/modules/gold/`, `src/modules/loans/`): FD detail (bank/rate/dates on
+  `Holding`), RD accumulation, SGB + physical gold valued at purchase cost in
+  net worth (live Worker spot via `/api/market/gold` when fetched), PPF/SSY/
+  NSC/MIS, EPF/VPF/NPS accounts (restricted in the retirement engine), manual
+  real-estate values with CAGR, and structured liabilities (rate/EMI/due day)
+  with EMI/prepay math. All are Zod-validated persisted sections with CSV
+  round-trip and Firestore-rules bounds; see `docs/myfinance-adaptation-todo.md`
+  for the originating analysis.
+- **Reminders & budget** (`src/modules/plan/reminders.ts`,
+  `src/modules/trackers/expense-tracker.ts`): derived reminders (FD/RD/gov/SGB
+  maturities, insurance expiries, EMI due dates, tax-harvest FY-end, SWP,
+  goals, watchdog) with overdue/30d/90d filters in Plan and a Dashboard
+  preview; monthly budget targets (`budgets`) vs actuals and per-category
+  expense totals with filters. `calculateExpenseRate` averages per calendar
+  month present, not per entry.
 - **Insurance** (`src/modules/insurance/`): term and health cover data plus
   provider/expiry metadata and optional employer/personal policy records.
   Active-policy aggregation, renewal/expiry states and assumption-based gaps

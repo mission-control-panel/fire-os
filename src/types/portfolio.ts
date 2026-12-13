@@ -40,6 +40,90 @@ export interface Holding {
   currency: string;
   /** Optional early-redemption penalty for fixed deposits, expressed 0..1. */
   earlyRedemptionPenaltyRate?: number;
+  /** Optional deposit detail (FD/RD-style). Absent on legacy bare amounts. */
+  bank?: string;
+  /** Annual interest rate in percent, e.g. 7.1 for 7.1% p.a. */
+  ratePercent?: number;
+  /** Maturity date `YYYY-MM-DD`. */
+  maturityDate?: string;
+  /** Start date `YYYY-MM-DD`. */
+  startDate?: string;
+  /** Compounding periods per year (1 annual, 4 quarterly, 12 monthly). */
+  compoundingPerYear?: number;
+}
+
+/** A recurring deposit: fixed monthly contribution until maturity. */
+export interface RecurringDeposit {
+  bank: string;
+  monthlyAmount: number;
+  ratePercent: number;
+  startDate: string;
+  maturityDate: string;
+  /** Months already paid; derived from dates when absent. */
+  monthsPaid?: number;
+}
+
+export type RecurringDeposits = Record<string, RecurringDeposit>;
+
+/** Sovereign Gold Bond tranche. Value = grams × live 24K INR/gram when priced. */
+export interface SgbHolding {
+  tranche: string;
+  grams: number;
+  purchasePricePerGram: number;
+  issueDate: string;
+  maturityDate: string;
+}
+
+/** Physical gold (coin/bar/jewellery). Pure grams = grams × karat/24. */
+export interface PhysicalGoldHolding {
+  kind: 'coin' | 'bar' | 'jewellery' | 'other';
+  grams: number;
+  purityKarat: number;
+  purchasePrice?: number;
+  storageLocation?: string;
+  photoUrl?: string;
+  label?: string;
+}
+
+export interface GoldHoldings {
+  sgb: SgbHolding[];
+  physical: PhysicalGoldHolding[];
+}
+
+/** Post-office / government small-savings scheme (PPF, SSY, NSC, MIS). */
+export type GovSchemeKind = 'PPF' | 'SSY' | 'NSC' | 'MIS' | 'other';
+
+export interface GovSchemeHolding {
+  scheme: GovSchemeKind;
+  balance: number;
+  ratePercent?: number;
+  startDate?: string;
+  maturityDate?: string;
+  annualDeposit?: number;
+}
+
+/** Retirement account with contribution + growth inputs (EPF/VPF/NPS). */
+export type RetirementAccountKind = 'EPF' | 'VPF' | 'NPS' | 'other';
+
+export interface RetirementAccount {
+  kind: RetirementAccountKind;
+  label: string;
+  balance: number;
+  monthlyContribution?: number;
+  ratePercent?: number;
+  startDate?: string;
+}
+
+/** Real-estate holding valued manually (no map/AI grading). */
+export type RealtyKind = 'plot' | 'flat' | 'house' | 'commercial' | 'farmland' | 'other';
+
+export interface RealtyHolding {
+  name: string;
+  kind: RealtyKind;
+  purchasePrice: number;
+  purchaseDate?: string;
+  currentValue: number;
+  city?: string;
 }
 
 /** Represents a user-defined portfolio holding with an expected annual return */
@@ -52,7 +136,16 @@ export interface OtherHolding {
 /** A bounded liability recorded in INR for net-worth calculations. */
 export interface Liability {
   name: string;
+  /** Outstanding balance in INR (what net worth subtracts). */
   amount: number;
+  /** Optional loan detail for EMI/prepayment math. All absent on legacy rows. */
+  principal?: number;
+  annualRatePercent?: number;
+  emiAmount?: number;
+  tenureMonths?: number;
+  startDate?: string;
+  /** Day of month the EMI falls due (1–28). */
+  dueDay?: number;
 }
 
 export type Liabilities = Record<string, Liability>;
@@ -83,6 +176,34 @@ export interface PortfolioProfile {
   annualExpenses: number; // monthly ₹ — legacy key name says annual; consumers multiply by 12
   fiTarget: number | null; // FI corpus target; null means never entered, 0 means explicitly set to ₹0
   monthlyIncome: number;
+  /** Opt-in browser notifications for reminders/stale data (app-open only). */
+  notificationsEnabled?: boolean;
+  /** Single projection assumptions source (fractions, not percents). */
+  assumptions?: {
+    expectedReturn?: number;
+    inflation?: number;
+    withdrawalRate?: number;
+    sipStepUp?: number;
+  };
+}
+
+export const DEFAULT_ASSUMPTIONS = {
+  expectedReturn: 0.1,
+  inflation: 0.06,
+  withdrawalRate: 0.04,
+  sipStepUp: 0.1,
+} as const;
+
+/** Resolve user assumptions with defaults; invalid values fall back per-field. */
+export function resolveAssumptions(profile: PortfolioProfile) {
+  const pick = (value: number | undefined, fallback: number, min: number, max: number) =>
+    typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+  return {
+    expectedReturn: pick(profile.assumptions?.expectedReturn, DEFAULT_ASSUMPTIONS.expectedReturn, -0.5, 1),
+    inflation: pick(profile.assumptions?.inflation, DEFAULT_ASSUMPTIONS.inflation, -0.5, 1),
+    withdrawalRate: pick(profile.assumptions?.withdrawalRate, DEFAULT_ASSUMPTIONS.withdrawalRate, 0.001, 1),
+    sipStepUp: pick(profile.assumptions?.sipStepUp, DEFAULT_ASSUMPTIONS.sipStepUp, -0.5, 1),
+  };
 }
 
 export function calculateAgeFromDateOfBirth(dateOfBirth: string, today = new Date()): number | null {

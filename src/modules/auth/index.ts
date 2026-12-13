@@ -53,7 +53,7 @@ export function renderAuthScreen(): void {
   const unconfigured = !getOptionalAuth(CONFIG.firebaseConfig);
 
   container.innerHTML = `
-    <div class="auth-screen" id="auth-screen-root">
+    <div class="auth-screen" id="auth-screen-root" style="display: none">
       <div class="auth-container">
         <h1>FIRE OS</h1>
         <p class="subtitle">Financial Independence Dashboard</p>

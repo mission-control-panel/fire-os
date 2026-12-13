@@ -127,6 +127,33 @@ export function toLedgerTransactions(
   return out;
 }
 
+/**
+ * Summary CAS has holdings but no transaction history. Synthesize one
+ * opening-balance ledger transaction per SOA holding (cost = invested value,
+ * quantity = balance units) so the ledger reconciles to the same holdings
+ * the SIP map shows. Dedup keys make re-imports idempotent; a later Detailed
+ * CAS still merges real transactions on top.
+ */
+export function summaryCasToLedgerTransactions(
+  result: CASParseResult,
+  accountId = 'cas-import',
+): (LedgerTransaction & { instrumentId: string })[] {
+  const date = result.asOnDate && /^\d{4}-\d{2}-\d{2}$/.test(result.asOnDate)
+    ? result.asOnDate
+    : new Date().toISOString().slice(0, 10);
+  const normalized: NormalizedCasTransaction[] = result.holdings
+    .filter((h) => h.type === 'soa' && h.balanceUnits > 0)
+    .map((h) => ({
+      date,
+      type: 'opening_balance' as LedgerTransactionType,
+      folio: h.identifier,
+      schemeName: h.schemeName,
+      amountPaise: Math.round(Math.max(0, h.investedValue) * 100),
+      quantityMicros: Math.round(h.balanceUnits * 1_000_000),
+    }));
+  return toLedgerTransactions(normalized, accountId);
+}
+
 export interface CasReconciliation {
   stale: boolean;
   /** Funds in the app but absent from this statement. Never deleted by a merge. */
@@ -149,7 +176,7 @@ export function reconcileCas(
   const diagnostics: string[] = [];
   if (stale) diagnostics.push(`Statement as-on ${result.asOnDate} is older than the last imported statement (${lastAsOn}); import blocked.`);
   if (kind === 'UNKNOWN') diagnostics.push('Statement format not recognised; holdings may be incomplete.');
-  if (kind === 'SUMMARY') diagnostics.push('Summary CAS: no transaction history included; ledger import skipped.');
+  if (kind === 'SUMMARY') diagnostics.push('Summary CAS: opening balances will be added to the ledger (no transaction history in statement).');
   if (detailedUnsupported > 0) diagnostics.push(`${detailedUnsupported} transaction row(s) could not be parsed and were skipped.`);
   if (missingFromStatement.length) diagnostics.push(`${missingFromStatement.length} fund(s) in your portfolio are absent from this statement and will be kept unchanged.`);
   return { stale, missingFromStatement, diagnostics };

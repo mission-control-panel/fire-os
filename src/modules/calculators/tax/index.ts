@@ -33,9 +33,17 @@ export function renderTax(container?: HTMLElement, context: FeatureContext = act
   const plan = calculateLTCGHarvestPlan(D);
   const displayAmount = (value: number) => plan.dataQuality === 'unknown' ? 'Unavailable' : formatCurrency(value);
 
-  // 2. 80C Tracker Calculations
-  const storedEpf = localStorage.getItem('epf_annual_contribution');
-  const epfValue = storedEpf !== null ? parseFloat(storedEpf) : (D.profile.monthlyIncome || 0) * 0.50 * 0.12 * 12;
+  // 2. 80C Tracker Calculations — persisted in state; legacy bare
+  // localStorage key migrates on first read.
+  let epfValue = D.taxCalendar.epfAnnualContribution;
+  if (epfValue === undefined) {
+    const storedEpf = localStorage.getItem('epf_annual_contribution');
+    epfValue = storedEpf !== null ? parseFloat(storedEpf) : (D.profile.monthlyIncome || 0) * 0.50 * 0.12 * 12;
+    if (Number.isFinite(epfValue)) {
+      D.taxCalendar.epfAnnualContribution = epfValue;
+      context.portfolio.save(D);
+    }
+  }
   const termPremium = D.insurance?.termLife?.annualPremium || 0;
   const total80C = epfValue + termPremium;
   const limit80C = 150000;
@@ -285,7 +293,8 @@ export function renderTax(container?: HTMLElement, context: FeatureContext = act
     epfInput.addEventListener('input', (e) => {
       const target = e.target as HTMLInputElement;
       const val = parseFloat(target.value) || 0;
-      localStorage.setItem('epf_annual_contribution', val.toString());
+        D.taxCalendar.epfAnnualContribution = val;
+        context.portfolio.save(D);
 
       // Live updates to Section 80C UI without re-rendering to prevent focus loss
       const updatedTotal = val + termPremium;
