@@ -36,10 +36,13 @@ export function fdMaturityValue(holding: Holding): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
+const localDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export function rdMonthsPaid(rd: RecurringDeposit, now = new Date()): number {
   if (finiteNonNegative(rd.monthsPaid ?? NaN)) return Math.floor(rd.monthsPaid as number);
   // Inclusive: a deposit starting Jan 1 has 1 payment by Jan 1, 6 by Jul 1.
-  return monthsBetween(rd.startDate, now.toISOString().slice(0, 10)) + (rd.startDate ? 1 : 0);
+  return monthsBetween(rd.startDate, localDate(now));
 }
 
 /** RD maturity value: monthly deposits compounded at the deposit rate (quarterly compounding). */
