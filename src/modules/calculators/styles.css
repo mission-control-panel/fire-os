@@ -65,12 +65,49 @@
   margin-bottom: 15px;
 }
 
+.swp-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.swp-actions .btn-primary,
+.swp-actions .btn-secondary {
+  flex: 1;
+}
+
+.swp-preview {
+  margin-top: 16px;
+}
+
+.swp-preview h4 {
+  margin: 0 0 8px 0;
+  color: var(--text-primary);
+}
+
 .calc-input-group label {
   display: block;
   font-weight: 500;
   color: var(--text-secondary);
   margin-bottom: 6px;
   font-size: 0.9rem;
+}
+
+.flex-align-center {
+  display: flex;
+  align-items: center;
+}
+
+.gap-0-5 {
+  gap: 0.5rem;
+}
+
+.font-medium {
+  font-weight: 500;
+}
+
+.cursor-pointer {
+  cursor: pointer;
 }
 
 .calc-input-group input {

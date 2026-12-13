@@ -119,11 +119,11 @@ function renderCrashProtocol(): string {
       </div>
 
       <div class="calc-input-group">
-        <label>Nifty 52W High (â‚¹)</label>
+        <label>Nifty 52W High (₹)</label>
         <input type="number" id="nifty-high" value="${D.niftyHigh || ''}">
       </div>
       <div class="calc-input-group">
-        <label>Current Nifty Level (â‚¹)</label>
+        <label>Current Nifty Level (₹)</label>
         <input type="number" id="nifty-current" value="${D.niftyData?.level || ''}">
       </div>
       <p id="nifty-status" class="calc-info">${D.niftyData ? `${D.niftyData.status ?? 'legacy'} data from ${D.niftyData.source}. Updated: ${new Date(D.niftyData.timestamp).toLocaleString()}` : 'Live Nifty data unavailable. Enter both values manually before interpreting drawdown.'} ${safety.crash.status === 'available' ? `Reserve ${formatCurrency(safety.crash.reserveAmount ?? 0)} preserved.` : 'Reserve and deployment are unavailable until expenses and fresh valuations are known.'}</p>
@@ -143,7 +143,7 @@ function renderSIPPause(): string {
       <p class="calc-info">Cost of missing SIP contributions during downturns</p>
 
       <div class="calc-input-group">
-        <label>Total Monthly SIP (â‚¹)</label>
+        <label>Total Monthly SIP (₹)</label>
         <input type="number" id="sip-monthly" value="${totalSIPMonthly}" placeholder="Enter monthly SIP total">
       </div>
 
@@ -162,15 +162,15 @@ function renderSIPPause(): string {
       <div id="sip-result" class="calc-result" style="display: none;">
         <div class="result-item">
           <span class="label">Missed Contributions</span>
-          <span id="missed-amount" class="value">â‚¹0</span>
+          <span id="missed-amount" class="value">₹0</span>
         </div>
         <div class="result-item">
           <span class="label">Lost Growth (12 months)</span>
-          <span id="lost-growth" class="value">â‚¹0</span>
+          <span id="lost-growth" class="value">₹0</span>
         </div>
         <div class="result-item">
           <span class="label">Total Cost</span>
-          <span id="total-cost" class="value">â‚¹0</span>
+          <span id="total-cost" class="value">₹0</span>
         </div>
       </div>
     </div>
@@ -332,12 +332,12 @@ function attachCalculatorHandlers(context: FeatureContext) {
       const target = D.swpSchedule.monthlyAmount;
       if (plan.actualAmount > 0 && plan.actualAmount < target) {
         context.ports.ui.showToast(
-          `Preview: â‚¹${Math.round(plan.actualAmount).toLocaleString('en-IN')} available (shortfall of â‚¹${Math.round(target - plan.actualAmount).toLocaleString('en-IN')})`,
+          `Preview: ₹${Math.round(plan.actualAmount).toLocaleString('en-IN')} available (shortfall of ₹${Math.round(target - plan.actualAmount).toLocaleString('en-IN')})`,
           5000,
           'warning',
         );
       } else {
-        context.ports.ui.showToast(`Preview only: â‚¹${Math.round(plan.actualAmount).toLocaleString('en-IN')} would be withdrawn`, 3000, 'success');
+        context.ports.ui.showToast(`Preview only: ₹${Math.round(plan.actualAmount).toLocaleString('en-IN')} would be withdrawn`, 3000, 'success');
       }
     } catch {
       context.ports.ui.showToast('Withdrawal execution failed', 3000, 'error');
@@ -358,7 +358,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
       context.ports.ui.showToast(
         result.status === 'duplicate'
           ? 'Withdrawal already recorded; no duplicate was applied'
-          : `Withdrawal recorded for â‚¹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
+          : `Withdrawal recorded for ₹${Math.round(result.actualAmount).toLocaleString('en-IN')}`,
         4000,
         result.status === 'duplicate' ? 'warning' : 'success',
       );
@@ -479,42 +479,42 @@ function renderSWPScheduler(): string {
       <h3>SWP Scheduler</h3>
       <p class="calc-info">Schedule your post-retirement withdrawals using FIFO redemption strategy.</p>
 
-      <div class="form-group margin-bottom-1-5">
+      <div class="calc-input-group">
         <label class="flex-align-center gap-0-5 cursor-pointer">
           <input type="checkbox" id="swp-enabled" ${swp.enabled ? 'checked' : ''}>
-          <span class="font-medium text-white">Enable SWP Automation</span>
+          <span class="font-medium">Enable SWP Automation</span>
         </label>
       </div>
 
-      <div class="calc-input-group margin-bottom-1-5">
-        <label for="swp-amount">Monthly Withdrawal Amount (â‚¹)</label>
+      <div class="calc-input-group">
+        <label for="swp-amount">Monthly Withdrawal Amount (₹)</label>
         <input type="number" id="swp-amount" value="${swp.monthlyAmount ?? 0}" min="0">
       </div>
 
-      <div class="calc-input-group margin-bottom-1-5">
+      <div class="calc-input-group">
         <label for="swp-start-date">SWP Start Date (Month)</label>
         <input type="month" id="swp-start-date" value="${swp.startDate ? swp.startDate.substring(0, 7) : ''}">
       </div>
 
-      <div class="calc-input-group margin-bottom-1-5">
+      <div class="calc-input-group">
         <label>Fund Redemption Order</label>
         <select id="fund-order" multiple style="height: 120px;">
           ${fundBuckets.map((b) => `<option value="${b.id}" ${fundOrder.indexOf(b.id) >= 0 ? 'selected' : ''}>${b.label || b.id}</option>`).join('')}
         </select>
       </div>
 
-      <div class="calc-input-group margin-bottom-1-5">
+      <div class="calc-input-group">
         <label>Projected Monthly Withdrawal</label>
         <input type="number" value="${swp.monthlyAmount ?? 0}" readonly>
       </div>
 
-      <div class="flex flex-row gap-4">
-        <button id="save-swp-btn" class="btn btn-primary">Save SWP Config</button>
-        <button id="trigger-swp-btn" class="btn btn-secondary">Simulate Withdrawal</button>
-        <button id="record-swp-btn" class="btn btn-secondary">Record Withdrawal</button>
+      <div class="swp-actions">
+        <button id="save-swp-btn" class="btn-primary">Save SWP Config</button>
+        <button id="trigger-swp-btn" class="btn-secondary">Simulate Withdrawal</button>
+        <button id="record-swp-btn" class="btn-secondary">Record Withdrawal</button>
       </div>
 
-      <div class="mt-4">
+      <div class="swp-preview">
         <h4>Withdrawal Preview</h4>
         <p class="calc-info" role="status">${escapeHtml(previewMessage)}</p>
       </div>
@@ -536,11 +536,11 @@ function renderScenarioCompare(context: FeatureContext): string {
       </div>
       <div class="compare-assumptions">
         <div class="calc-input-group">
-          <label for="cmp-${key}-corpus">Current corpus (â‚¹)</label>
+          <label for="cmp-${key}-corpus">Current corpus (₹)</label>
           <input type="number" id="cmp-${key}-corpus" min="0" value="${Math.round(netWorth)}">
         </div>
         <div class="calc-input-group">
-          <label for="cmp-${key}-sip">Monthly SIP (â‚¹)</label>
+          <label for="cmp-${key}-sip">Monthly SIP (₹)</label>
           <input type="number" id="cmp-${key}-sip" min="0" value="${monthlySip}">
         </div>
         <div class="calc-input-group">
@@ -552,7 +552,7 @@ function renderScenarioCompare(context: FeatureContext): string {
           <input type="number" id="cmp-${key}-stepup" min="0" max="50" step="0.1" value="${stepUp}">
         </div>
         <div class="calc-input-group">
-          <label for="cmp-${key}-goal">FI goal (â‚¹)</label>
+          <label for="cmp-${key}-goal">FI goal (₹)</label>
           <input type="number" id="cmp-${key}-goal" min="1" value="${fiGoal}">
         </div>
         <div class="calc-input-group">
@@ -696,13 +696,13 @@ function renderScenarioLab(): string {
       <h3>Scenario Lab</h3>
       <p class="calc-info">Deterministic, read-only calculators. Outputs are estimates from your assumptions, not guarantees. Nothing here saves to your portfolio.</p>
       <div class="compare-assumptions">
-        ${labField('lab-amount', 'Amount (â‚¹)', '100000')}
+        ${labField('lab-amount', 'Amount (₹)', '100000')}
         ${labField('lab-rate', 'Annual rate (%)', '6')}
         ${labField('lab-years', 'Years', '10')}
-        ${labField('lab-payment', 'Monthly payment (â‚¹)', '10000')}
-        ${labField('lab-rent', 'Monthly rent (â‚¹)', '20000')}
-        ${labField('lab-home-price', 'Home price (â‚¹)', '8000000')}
-        ${labField('lab-down-payment', 'Down payment (â‚¹)', '1600000')}
+        ${labField('lab-payment', 'Monthly payment (₹)', '10000')}
+        ${labField('lab-rent', 'Monthly rent (₹)', '20000')}
+        ${labField('lab-home-price', 'Home price (₹)', '8000000')}
+        ${labField('lab-down-payment', 'Down payment (₹)', '1600000')}
         ${labField('lab-home-growth', 'Home growth (% p.a.)', '6')}
         ${labField('lab-volatility', 'Volatility (% p.a.)', '15')}
         ${labField('lab-seed', 'Seed', '42', '1')}
@@ -730,7 +730,7 @@ function renderLoanPrepay(): string {
       ${loans.length ? `
       <div class="compare-assumptions">
         <div class="calc-input-group"><label for="prepay-loan">Loan</label><select id="prepay-loan">${options}</select></div>
-        ${labField('prepay-amount', 'Prepay amount (â‚¹)', '100000')}
+        ${labField('prepay-amount', 'Prepay amount (₹)', '100000')}
       </div>
       <button id="prepay-run-btn" class="btn btn-primary" type="button">Calculate prepayment impact</button>
       <p id="prepay-result" class="calc-info" aria-live="polite">Pick a loan and run the calculation.</p>` : '<p class="calc-info">No loans recorded. Add one in Profile â†’ Liabilities with rate and EMI to use this calculator.</p>'}
