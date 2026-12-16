@@ -94,6 +94,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Advisor webhook integration**: the dashboard CFP-review widget and `src/modules/integrations/advisor-webhook.ts` are gone. It POSTed the user's email and exact portfolio figures to `https://api.fire-os.app`, an NXDOMAIN/unowned domain with no backend, exposing a registerable leak.
 
 ### Fixed
+- **KPIs reported fabricated values when data was unavailable** (truthful-values
+  repair): `floatIndicator` now reports `null` drawdown (rendered "Unavailable")
+  when the Nifty level or 52-week high is missing, non-finite, or ≤ 0 — a legacy
+  52-week high alone no longer implies a current level, so the dashboard and the
+  Plan crash-protocol trigger (which now requires an available > 10% drawdown)
+  no longer act on a fabricated 0%. Portfolio XIRR skips individual unparseable
+  or future-dated ledger rows instead of nulling the whole portfolio; a fund
+  keeps `actual-ledger` provenance as long as one usable row remains and falls
+  back to the estimated SIP schedule only when none do. Valuation
+  `coveragePercent` is now `null` when no holdings exist instead of a vacuous
+  100%, with the assistant's sanitized context and tool results propagating the
+  null.
 - **Firestore rules never validated `esopDetails` content**: `validEsopDetails()`
   was defined in `firestore.rules` but never called, so `esopDetails` passed
   `validPersistedData` as an unchecked map and a client could persist arbitrary

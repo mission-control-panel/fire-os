@@ -31,7 +31,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
       label: 'Total Net Worth',
       value: formatCurrency(nw.netWorth, 0),
       detail: nw.valuation.hasUnknownValues
-        ? `${nw.valuation.coveragePercent.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
+        ? `${nw.valuation.coveragePercent!.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
         : `Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`,
       tone: 'neutral' as const,
     },
@@ -39,7 +39,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
       label: 'SIP P&L',
       value: sip.totalPL === null ? 'Unknown' : formatCurrency(sip.totalPL, 0),
       detail: sip.valuation.hasUnknownValues
-        ? `${sip.valuation.coveragePercent.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
+        ? `${sip.valuation.coveragePercent!.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
         : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`,
       tone: toneFor(sip.totalPL),
     },
@@ -67,7 +67,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
     },
     {
       label: 'Market Drawdown',
-      value: `${nifty.drawdownPercent.toFixed(0)}%`,
+      value: nifty.drawdownPercent === null ? 'Unavailable' : `${nifty.drawdownPercent.toFixed(0)}%`,
       detail: 'From 52-week high',
       tone: 'neutral' as const,
     },

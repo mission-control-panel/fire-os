@@ -199,9 +199,14 @@ impossible (`2024-13`) months count as zero. Fund-level SIP XIRR
 generates one negative monthly flow from start month plus a positive current
 value on now; portfolio total XIRR uses one combined dated cash-flow solve from
 the transaction ledger when available and labels the legacy SIP schedule fallback
-as estimated. It is no longer a simple mean of fund XIRRs. FI target is user
-entry; progress is current net worth / target (0 when no target), with years
-remaining only when already achieved. Drawdown is max(0, `(high-level)/high`).
+as estimated. It is no longer a simple mean of fund XIRRs. Ledger rows with
+unparseable or future dates are skipped individually instead of nulling the
+whole portfolio XIRR; a fund keeps ledger provenance as long as at least one
+usable row remains. FI target is user entry; progress is current net worth /
+target (0 when no target), with years remaining only when already achieved.
+Drawdown is max(0, `(high-level)/high`) when current Nifty level and 52-week
+high are both available; otherwise the KPI reports `null` ("Unavailable")
+rather than a fabricated 0%.
 
 Shared financial math in `src/lib/calculations.ts` bounds non-finite and negative
 inputs, treats zero-rate SIP growth as principal-only, and floors pause horizons
