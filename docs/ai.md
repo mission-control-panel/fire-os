@@ -172,7 +172,7 @@ allowlists). Task titles reach the model only behind the separate opt-in
 toggle next to Send exact figures) — when off, context `tasks` is empty and
 the model must not propose task changes. When on, context carries
 id/title/dueDate/done for every task (notes and `createdAt` never leave the
-device), the `todos_list` tool reports the same fields plus open/overdue
+device), the `todos_list` tool reports id/title/dueDate plus open/overdue
 counts, task diffs render per-task (add/complete/delete by title), and any
 deletion is classified destructive so it requires re-authentication. `classifyProposal()` requires reauthentication for
 removed holding entries, numeric deltas ≥₹1,000,000, and list reductions of at

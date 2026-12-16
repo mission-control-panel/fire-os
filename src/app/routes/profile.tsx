@@ -145,7 +145,7 @@ export function ProfileRoute() {
     if (lastImport) {
       guidance += `<p id="cas-last-import">Last CAS import: statement as on ${escapeHtml(lastImport.asOnDate)} (${escapeHtml(lastImport.kind)}), imported ${new Date(lastImport.importedAt).toLocaleString()} — ${lastImport.holdingCount} holdings.</p>`;
       if (state.casImports?.length) {
-        guidance += `<p>Import history: ${state.casImports.slice(0, 5).map((r) => `${r.asOnDate || 'unknown date'} (${r.kind}, ${r.added} added/${r.updated} updated)`).join('; ')}</p>`;
+        guidance += `<p>Import history: ${state.casImports.slice(0, 5).map((r) => `${escapeHtml(r.asOnDate || 'unknown date')} (${escapeHtml(r.kind)}, ${r.added} added/${r.updated} updated)`).join('; ')}</p>`;
       }
     } else {
       guidance += '<p id="cas-last-import">No CAS import yet.</p>';

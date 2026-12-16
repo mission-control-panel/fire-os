@@ -128,6 +128,11 @@ export function buildCandidate(
       ? applyTodoDelta(currentSection, value, proposal[TODO_DELETE_IDS_KEY])
       : mergePlainObjects(currentSection, value);
   }
+  // Delete-only proposals (no `todos` key) still apply their removals.
+  if (!(TODO_DELETE_IDS_KEY in proposal) || 'todos' in proposal) return candidate;
+  (candidate as unknown as Record<string, unknown>).todos = applyTodoDelta(
+    (current as unknown as Record<string, unknown>).todos, [], proposal[TODO_DELETE_IDS_KEY],
+  );
   return candidate;
 }
 
@@ -275,7 +280,9 @@ export function classifyProposal(
       }
     };
     visit(key, currentRec[key], value);
-    if (Array.isArray(value) && Array.isArray(currentRec[key])) {
+    // `todos` is a delta (upserts), so its length vs the full list means
+    // nothing; deletions are already classified via todoDeleteIds above.
+    if (key !== 'todos' && Array.isArray(value) && Array.isArray(currentRec[key])) {
       const beforeArr = currentRec[key] as unknown[];
       if (value.length < beforeArr.length && beforeArr.length - value.length >= 10) {
         reasons.push(`Bulk removal from "${key}" (${beforeArr.length} → ${value.length})`);
@@ -301,4 +308,5 @@ export function applyValidatedProposal(
     if (key === TODO_DELETE_IDS_KEY) continue;
     stateRec[key] = candidate[key];
   }
+  if (!('todos' in proposal) && TODO_DELETE_IDS_KEY in proposal) stateRec.todos = candidate.todos;
 }

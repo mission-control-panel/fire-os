@@ -51,6 +51,33 @@ describe('applyAssistantProposal', () => {
     expect(state.todos[0].done).toBe(false);
   });
 
+  it('applies delete-only proposals (todoDeleteIds without a todos key)', () => {
+    const state = initializeState();
+    state.todos = [
+      { id: 'todo-a', title: 'Delete me', done: false, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-b', title: 'Keep me', done: false, createdAt: '2024-01-01T00:00:00Z' },
+    ];
+    const result = applyAssistantProposal(state, { todoDeleteIds: ['todo-a'] });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.candidate.todos.map((t) => t.id)).toEqual(['todo-b']);
+    expect(result.diff).toContainEqual(expect.objectContaining({ path: 'todos.todo-a', after: undefined }));
+
+    const applied = initializeState();
+    applied.todos = state.todos.map((t) => ({ ...t }));
+    applyValidatedProposal(applied, { todoDeleteIds: ['todo-a'] });
+    expect(applied.todos.map((t) => t.id)).toEqual(['todo-b']);
+  });
+
+  it('does not report spurious bulk removal for ordinary task deltas', () => {
+    const state = initializeState();
+    state.todos = Array.from({ length: 15 }, (_, i) => ({
+      id: `todo-${i}`, title: `Task ${i}`, done: false, createdAt: '2024-01-01T00:00:00Z',
+    }));
+    const analysis = classifyProposal(state, { todos: [{ id: 'todo-0', done: true }] });
+    expect(analysis.reasons.join(' ')).not.toContain('Bulk removal');
+  });
+
   it('rejects malformed todoDeleteIds and classifies task deletion as destructive', () => {
     const state = initializeState();
     state.todos = [{ id: 'todo-a', title: 'Delete me', done: false, createdAt: '2024-01-01T00:00:00Z' }];
