@@ -94,6 +94,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Advisor webhook integration**: the dashboard CFP-review widget and `src/modules/integrations/advisor-webhook.ts` are gone. It POSTed the user's email and exact portfolio figures to `https://api.fire-os.app`, an NXDOMAIN/unowned domain with no backend, exposing a registerable leak.
 
 ### Fixed
+- **Mojibake (CP1252 double-encoded UTF-8) in user-facing strings**: labels,
+  placeholders, toasts and hints in `src/modules/calculators/index.ts` and
+  `src/modules/profile/index.ts` rendered as corrupted sequences (e.g. the
+  rupee sign, arrows, dashes, bullets, quotes, ellipsis, hourglass and
+  multiplication-sign glyphs). Each was repaired to its intended character;
+  pure text repair with no logic or behavior change.
 - **KPIs reported fabricated values when data was unavailable** (truthful-values
   repair): `floatIndicator` now reports `null` drawdown (rendered "Unavailable")
   when the Nifty level or 52-week high is missing, non-finite, or ≤ 0 — a legacy
