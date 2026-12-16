@@ -53,10 +53,17 @@ describe('assistant deterministic tools (FIRE26-21)', () => {
     expect(r.data.openCount).toBe(1);
     expect(r.data.overdueCount).toBe(1);
     expect(r.data.todos).toEqual([expect.objectContaining({ id: 'todo-a', title: 'Renew passport' })]);
+    expect(JSON.stringify(r.data)).not.toContain('secret note');
     expect(JSON.stringify(s.todos)).toBe(before);
-    // Sanitized context carries id/title/dueDate only — never the note text.
+    // Task titles reach the model context only behind the shareTasks opt-in,
+    // and then without notes/createdAt.
+    expect(buildContextSummary(s, false).tasks).toEqual([]);
+    s.assistant = { ...s.assistant, shareTasks: true };
     const ctx = buildContextSummary(s, false);
-    expect(ctx.tasks).toEqual([{ id: 'todo-a', title: 'Renew passport', dueDate: '2020-01-01' }]);
+    expect(ctx.tasks).toEqual([
+      { id: 'todo-a', title: 'Renew passport', dueDate: '2020-01-01', done: false },
+      { id: 'todo-b', title: 'Finished', dueDate: null, done: true },
+    ]);
     expect(JSON.stringify(ctx)).not.toContain('secret note');
   });
 

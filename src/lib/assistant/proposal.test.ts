@@ -24,22 +24,42 @@ describe('applyAssistantProposal', () => {
     ]);
   });
 
-  it('accepts a full task-list replacement (add, complete, delete by omission)', () => {
+  it('applies task deltas by id: upsert preserves omitted fields, absence never deletes, deleteIds deletes', () => {
     const state = initializeState();
     state.todos = [
-      { id: 'todo-a', title: 'Keep', done: false, createdAt: '2024-01-01T00:00:00Z' },
-      { id: 'todo-b', title: 'Delete me', done: false, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-a', title: 'Keep', note: 'precious note', done: false, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-b', title: 'Delete me', done: true, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-c', title: 'Untouched', done: false, createdAt: '2024-01-01T00:00:00Z' },
     ];
     const result = applyAssistantProposal(state, {
       todos: [
-        { id: 'todo-a', title: 'Keep', done: true, createdAt: '2024-01-01T00:00:00Z' },
-        { id: 'todo-c', title: 'New task', dueDate: '2026-02-01', done: false, createdAt: '2026-01-15T00:00:00Z' },
+        { id: 'todo-a', done: true },
+        { id: 'todo-d', title: 'New task', dueDate: '2026-02-01', done: false, createdAt: '2026-01-15T00:00:00Z' },
       ],
+      todoDeleteIds: ['todo-b'],
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.candidate.todos.map((t) => [t.id, t.done])).toEqual([['todo-a', true], ['todo-c', false]]);
-    expect(state.todos).toHaveLength(2);
+    expect(result.candidate.todos.map((t) => t.id)).toEqual(['todo-a', 'todo-c', 'todo-d']);
+    const kept = result.candidate.todos.find((t) => t.id === 'todo-a');
+    expect(kept).toMatchObject({ title: 'Keep', note: 'precious note', done: true, createdAt: '2024-01-01T00:00:00Z' });
+    expect(result.candidate).not.toHaveProperty('todoDeleteIds');
+    expect(result.diff).toContainEqual(expect.objectContaining({ path: 'todos.todo-a.done', before: false, after: true }));
+    expect(result.diff).toContainEqual(expect.objectContaining({ path: 'todos.todo-b', after: undefined }));
+    expect(result.diff).toContainEqual(expect.objectContaining({ path: 'todos.todo-d', before: undefined }));
+    expect(state.todos).toHaveLength(3);
+    expect(state.todos[0].done).toBe(false);
+  });
+
+  it('rejects malformed todoDeleteIds and classifies task deletion as destructive', () => {
+    const state = initializeState();
+    state.todos = [{ id: 'todo-a', title: 'Delete me', done: false, createdAt: '2024-01-01T00:00:00Z' }];
+    expect(applyAssistantProposal(state, { todoDeleteIds: 'todo-a' })).toMatchObject({ ok: false });
+    expect(applyAssistantProposal(state, { todoDeleteIds: [42] })).toMatchObject({ ok: false });
+    const analysis = classifyProposal(state, { todoDeleteIds: ['todo-a'] });
+    expect(analysis.requiresReauth).toBe(true);
+    expect(analysis.reasons.join(' ')).toContain('Deletes 1 task(s)');
+    expect(analysis.reasons.join(' ')).toContain('"Delete me"');
   });
 
   it('rejects malformed task entries', () => {

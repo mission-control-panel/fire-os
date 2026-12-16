@@ -157,11 +157,11 @@ describe('extractProposedChanges', () => {
     expect(extractProposedChanges(reply)).toEqual({ profile: { age: 40 } });
   });
 
-  it('passes through a todos task-management proposal', () => {
-    const reply =
-      '{"todos":[{"id":"todo-a","title":"Task","done":true,"createdAt":"2026-01-01T00:00:00Z"}]}';
+  it('passes through a todos delta proposal including todoDeleteIds', () => {
+    const reply = '{"todos":[{"id":"todo-a","done":true}],"todoDeleteIds":["todo-b"]}';
     expect(extractProposedChanges(reply)).toEqual({
-      todos: [{ id: 'todo-a', title: 'Task', done: true, createdAt: '2026-01-01T00:00:00Z' }],
+      todos: [{ id: 'todo-a', done: true }],
+      todoDeleteIds: ['todo-b'],
     });
   });
 

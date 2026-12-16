@@ -57,12 +57,12 @@ export function PlanRoute() {
     Number(a.done) - Number(b.done) || (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.createdAt.localeCompare(b.createdAt));
 
   const addTask = () => {
-    const title = taskTitle.trim();
+    const title = taskTitle.trim().slice(0, 200);
     if (!title || (state.todos?.length ?? 0) >= 100) return;
     state.todos = [...(state.todos ?? []), {
-      id: `todo-${Date.now().toString(36)}`, title,
+      id: `todo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, title,
       ...(taskDueDate ? { dueDate: taskDueDate } : {}),
-      ...(taskNote.trim() ? { note: taskNote.trim() } : {}),
+      ...(taskNote.trim() ? { note: taskNote.trim().slice(0, 500) } : {}),
       done: false, createdAt: new Date().toISOString(),
     }];
     setTaskTitle(''); setTaskDueDate(''); setTaskNote('');
@@ -115,7 +115,7 @@ export function PlanRoute() {
         <div className="grid gap-3 sm:grid-cols-[1fr_12rem_1fr_auto] sm:items-end">
           <div className="flex flex-col gap-1">
             <FieldLabel htmlFor="task-title">Task</FieldLabel>
-            <Input id="task-title" placeholder="e.g. Renew health insurance" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addTask(); }} />
+            <Input id="task-title" maxLength={200} placeholder="e.g. Renew health insurance" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addTask(); }} />
           </div>
           <div className="flex flex-col gap-1">
             <FieldLabel htmlFor="task-due-date">Due date (optional)</FieldLabel>
@@ -123,9 +123,9 @@ export function PlanRoute() {
           </div>
           <div className="flex flex-col gap-1">
             <FieldLabel htmlFor="task-note">Note (optional)</FieldLabel>
-            <Input id="task-note" placeholder="Anything to remember" value={taskNote} onChange={(e) => setTaskNote(e.target.value)} />
+            <Input id="task-note" maxLength={500} placeholder="Anything to remember" value={taskNote} onChange={(e) => setTaskNote(e.target.value)} />
           </div>
-          <Button variant="primary" onClick={addTask} disabled={!taskTitle.trim()}>Add task</Button>
+          <Button variant="primary" onClick={addTask} disabled={!taskTitle.trim() || todos.length >= 100}>Add task</Button>
         </div>
         <p className="text-xs text-(--color-muted-foreground)">Tasks with a due date also appear under Reminders below (and in browser notifications when enabled). The Assistant can add, complete, or delete tasks when you ask it.</p>
         {todos.length === 0 ? (

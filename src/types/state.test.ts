@@ -104,6 +104,14 @@ describe('persisted portfolio validation and normalization', () => {
     const normalized = normalizePersistedState(legacy);
     expect(normalized?.profile.assumptions).toEqual({ inflation: 0.055, expectedReturn: 0.12 });
     expect(normalized?.profile).not.toHaveProperty('assumptionInflation');
+    // Out-of-range or non-numeric strays are dropped, never converted into a
+    // schema-invalid fraction that would reject the whole payload.
+    const poisoned = normalizePersistedState({
+      profile: { ...legacy.profile, assumptionWithdrawal: 0, assumptionReturn: 'high' },
+    });
+    expect(poisoned).not.toBeNull();
+    expect(poisoned?.profile.assumptions?.withdrawalRate).toBeUndefined();
+    expect(poisoned?.profile).not.toHaveProperty('assumptionReturn');
   });
 });
 

@@ -143,7 +143,7 @@ export function ProfileRoute() {
     const lastImport = state.casImports?.[0];
     let guidance = `<p><strong>Refresh holdings:</strong> ${MF_CENTRAL_STEPS.join(' ')} Sign in only on MF Central — never enter MF Central credentials or OTPs here. The PDF is parsed in this browser and never uploaded.</p>`;
     if (lastImport) {
-      guidance += `<p id="cas-last-import">Last CAS import: statement as on ${lastImport.asOnDate} (${lastImport.kind}), imported ${new Date(lastImport.importedAt).toLocaleString()} — ${lastImport.holdingCount} holdings.</p>`;
+      guidance += `<p id="cas-last-import">Last CAS import: statement as on ${escapeHtml(lastImport.asOnDate)} (${escapeHtml(lastImport.kind)}), imported ${new Date(lastImport.importedAt).toLocaleString()} — ${lastImport.holdingCount} holdings.</p>`;
       if (state.casImports?.length) {
         guidance += `<p>Import history: ${state.casImports.slice(0, 5).map((r) => `${r.asOnDate || 'unknown date'} (${r.kind}, ${r.added} added/${r.updated} updated)`).join('; ')}</p>`;
       }
@@ -172,7 +172,16 @@ export function ProfileRoute() {
   const handlePersonalChange = (field: string, value: string | number | boolean) => {
     const canonical = ASSUMPTION_FIELDS[field];
     if (canonical && typeof value === 'number') {
-      state.profile.assumptions = { ...state.profile.assumptions, [canonical]: value / 100 };
+      // Guard the persisted schema ranges (fractions); an out-of-range value
+      // (e.g. clearing Withdrawal Rate to 0) would make validation refuse saves.
+      const fraction = value / 100;
+      const min = canonical === 'withdrawalRate' ? 0.001 : -0.5;
+      if (!Number.isFinite(fraction) || fraction < min || fraction > 1) return;
+      state.profile.assumptions = { ...state.profile.assumptions, [canonical]: fraction };
+    } else if (field === 'dateOfBirth' && typeof value === 'string') {
+      state.profile.dateOfBirth = value;
+      const age = calculateAgeFromDateOfBirth(value);
+      if (age !== null) state.profile.age = age;
     } else {
       (state.profile as unknown as Record<string, unknown>)[field] = value;
     }

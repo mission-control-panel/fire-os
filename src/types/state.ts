@@ -329,6 +329,11 @@ export interface FireOSState {
      * only range buckets are sent unless the user turns this on.
      */
     sendExactFigures: boolean;
+    /**
+     * Opt-in to include task titles (never notes) in the Assistant context so
+     * it can manage the task list. Defaults to false.
+     */
+    shareTasks: boolean;
   };
   /** Bounded CAS import history (metadata only; newest first). */
   casImports: CasImportRecord[];
@@ -660,7 +665,7 @@ const persistedPortfolioShape = {
     }).optional(),
   })),
   liquidationRules: exactOptional(z.array(liquidationRuleSchema).max(50)),
-  assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean() })),
+  assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean(), shareTasks: exactOptional(z.boolean()) })),
   casImports: exactOptional(z.array(z.strictObject({
     id: z.string().min(1).max(100), source: z.enum(['MFCENTRAL', 'MANUAL']), kind: z.enum(['SUMMARY', 'DETAILED', 'UNKNOWN']),
     asOnDate: z.string().max(10), importedAt: timestampSchema, parserVersion: z.string().min(1).max(40),
@@ -669,7 +674,10 @@ const persistedPortfolioShape = {
     added: z.number().int().min(0), updated: z.number().int().min(0), untouched: z.number().int().min(0),
     status: z.literal('COMPLETED'),
   })).max(MAX_CAS_IMPORTS)),
-  todos: exactOptional(z.array(todoSchema).max(100)),
+  todos: exactOptional(z.array(todoSchema).max(100).refine(
+    (todos) => new Set(todos.map((todo) => todo.id)).size === todos.length,
+    { message: 'Task ids must be unique.' },
+  )),
 };
 
 /** Exact allowlisted persisted shape; omitted sections remain valid for legacy data. */
@@ -857,7 +865,7 @@ export function initializeState(): FireOSState {
     ],
 
     // Assistant preferences (opt-in; off by default)
-    assistant: { sendExactFigures: false },
+    assistant: { sendExactFigures: false, shareTasks: false },
     casImports: [],
     todos: [],
   };
@@ -871,20 +879,26 @@ export function initializeState(): FireOSState {
  */
 function convertLegacyAssumptionFields(value: unknown): unknown {
   if (!isRecord(value) || !isRecord(value.profile)) return value;
-  const profile = value.profile as Record<string, unknown>;
-  const map: Record<string, string> = {
-    assumptionReturn: 'expectedReturn', assumptionInflation: 'inflation',
-    assumptionWithdrawal: 'withdrawalRate', assumptionStepUp: 'sipStepUp',
+  const profile = { ...value.profile } as Record<string, unknown>;
+  const ranges: Record<string, { canonical: string; min: number; max: number }> = {
+    assumptionReturn: { canonical: 'expectedReturn', min: -0.5, max: 1 },
+    assumptionInflation: { canonical: 'inflation', min: -0.5, max: 1 },
+    assumptionWithdrawal: { canonical: 'withdrawalRate', min: 0.001, max: 1 },
+    assumptionStepUp: { canonical: 'sipStepUp', min: -0.5, max: 1 },
   };
   const assumptions: Record<string, unknown> = isRecord(profile.assumptions) ? { ...profile.assumptions } : {};
   let changed = false;
-  for (const [stray, canonical] of Object.entries(map)) {
+  for (const [stray, { canonical, min, max }] of Object.entries(ranges)) {
+    if (!(stray in profile)) continue;
     const raw = profile[stray];
-    if (typeof raw === 'number' && Number.isFinite(raw)) {
-      if (assumptions[canonical] === undefined) assumptions[canonical] = raw / 100;
-      delete profile[stray];
-      changed = true;
-    }
+    delete profile[stray];
+    changed = true;
+    // Convert only finite in-range numbers; anything else is dropped so a
+    // poisoned stray can never make the whole payload fail strict validation.
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    const fraction = raw / 100;
+    if (fraction < min || fraction > max) continue;
+    if (assumptions[canonical] === undefined) assumptions[canonical] = fraction;
   }
   if (!changed) return value;
   return { ...value, profile: { ...profile, assumptions } };

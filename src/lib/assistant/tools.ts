@@ -78,7 +78,7 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
       return { tool: 'todos_list', ok: true, provenance: { source: 'fire-os task list (Plan > My tasks)', valuationStatus: 'complete' }, data: {
         openCount: open.length,
         overdueCount: open.filter((t) => t.dueDate && t.dueDate < today).length,
-        todos: open.map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate ?? null, note: t.note ?? null })),
+        todos: open.map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate ?? null })),
       } };
     }
     default:
