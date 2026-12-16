@@ -79,6 +79,14 @@ fire-os-cleanup.md
 
 # Installed agent skills (ui-ux-pro-max CLI; reinstall with `uipro init --ai opencode`)
 .opencode/
+# Installed agent tooling prompts + skills (ui-ux-pro-max), vendored under .github/.
+# Not project source; ESLint and Prettier ignore the same paths.
+.github/prompts/
+.github/skills/
+
+# Impeccable design/product schema files (generated; per-machine direction docs).
+DESIGN.md
+PRODUCT.md
 
 worker/.dev.vars
 
