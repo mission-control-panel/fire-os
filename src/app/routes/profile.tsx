@@ -5,27 +5,18 @@ import { formatCurrency } from '../../lib/formatters';
 import { persistPortfolioState } from '../../lib/storage';
 import { createFeatureContext } from '../../core/feature-context';
 import { extractCASItems, parseCASItems, CasPasswordRequiredError, type CASParseResult } from '../../modules/profile/pdf-parser';
-import {
-  MF_CENTRAL_URL, MF_CENTRAL_STEPS, appendCasImport, buildCasImportRecord, detectCasKind,
-  mergeCasTransactions, parseDetailedTransactions, reconcileCas, sha256Hex, summaryCasToLedgerTransactions, toLedgerTransactions,
-  validateCasFile,
-} from '../../modules/profile/cas-refresh';
-import { validateFormInput, handleError, ValidationRules } from '../../lib/error-handler';
+import { MF_CENTRAL_URL, MF_CENTRAL_STEPS, appendCasImport, buildCasImportRecord } from '../../modules/profile/cas-refresh';
 import { calculateAgeFromDateOfBirth, resolveAssumptions } from '../../types/portfolio';
 import { undoLastSavedPortfolioChange } from '../../lib/storage';
 import { profileCompletenessPercent as calculateProfileCompleteness } from '../../lib/completeness';
 import { buildPortfolioCsv } from '../../lib/portfolioCsv';
-import type { EsopHolding, FireOSState } from '../../types/state';
+import type { FireOSState } from '../../types/state';
 import { parsePortfolioBackup, restorePortfolioBackup } from '../../modules/profile/backup-import';
 import { applyPortfolioCsvImport, parsePortfolioCsv, type CsvImportMode, type CsvImportPreview } from '../../modules/profile/csv-import';
-import { buildImportSummary, captureStateSnapshot, showImportSummary } from '../../modules/profile/import-summary';
+import { buildImportSummary, captureStateSnapshot } from '../../modules/profile/import-summary';
 import { planCasImport } from '../../modules/profile/cas-import';
 import { buildAiProfileExport } from '../../lib/assistant/ai-export';
-import { valueGold } from '../../modules/gold/gold-engine';
-import { realtyCagr } from '../../modules/gold/gold-engine';
-import { searchSchemes } from '../../modules/api/mfapi';
 import { fetchLatestIndiaInflation, type IndiaInflation } from '../../modules/api/inflation';
-import { transactionDedupKey } from '../../lib/transaction-ledger';
 import { usePortfolioSaved } from '../providers';
 import {
   Button,
@@ -33,7 +24,6 @@ import {
   CardHeader,
   CardTitle,
   CardBody,
-  CardFooter,
   Input,
   FieldLabel,
   Table,
@@ -49,15 +39,11 @@ import {
   TabsTrigger,
   TabsContent,
   Dialog,
-  DialogTrigger,
-  DialogClose,
   Select,
   SelectItem,
-  SelectGroup,
-  SelectLabel,
 } from '../ui';
 import { showToast } from '../../modules/ui/Toast';
-import { FileText, Download, Upload, ArrowClockwise, Trash, Cloud, ArrowLeft, ArrowRight, Gear, Shield, Lock, LockOpen, Eye, EyeClosed, Plus, Minus, Pencil, Copy, Check, X, Warning, Info, Question, Database, FileXls, FileJs, FilePdf, MagnifyingGlass, Funnel, SortAscending, SortDescending, CaretDown, CaretUp, List, GridFour, Calendar, Clock, CurrencyCircleDollar, Percent, Users, House, Building, Car, GraduationCap, Heart, Airplane, Gift, ShoppingBag, CreditCard, CurrencyDollar, Coins, PiggyBank, Target, TrendUp, TrendDown, ActivityIcon, ChartBar, ChartPie, ChartLine, ChartScatter, Network, Tree, Lock as LockIcon } from '@phosphor-icons/react';
+import { Download, Upload, ArrowClockwise, Trash, Cloud, ArrowLeft, Plus, Database, FileXls, FilePdf } from '@phosphor-icons/react';
 
 const DEBOUNCE_MS = 500;
 const CORE_HOLDING_ROWS = {
@@ -99,7 +85,6 @@ export function ProfileRoute() {
   const [saveCloudHint, setSaveCloudHint] = useState(false);
   const [backupReminder, setBackupReminder] = useState('');
   const [completeness, setCompleteness] = useState(0);
-  const [editingEsopIndices, setEditingEsopIndices] = useState<Set<number>>(new Set());
   const [editingOtherHoldingIndices, setEditingOtherHoldingIndices] = useState<Set<number>>(new Set());
   const [editingLiabilityIndices, setEditingLiabilityIndices] = useState<Set<number>>(new Set());
   const [debounceTimer, setDebounceTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
@@ -131,7 +116,7 @@ export function ProfileRoute() {
   }, []);
 
   function ensureCoreHoldingRows() {
-    Object.entries(CORE_HOLDING_ROWS).forEach(([idx, { stateKey }]) => {
+    Object.entries(CORE_HOLDING_ROWS).forEach(([idx]) => {
       const i = parseInt(idx, 10);
       if (!state.otherHoldings[`otherHolding${i}`]) {
         state.otherHoldings[`otherHolding${i}`] = { name: CORE_HOLDING_ROWS[i as keyof typeof CORE_HOLDING_ROWS].name, amount: 0, annualReturn: 0 };
@@ -367,7 +352,6 @@ export function ProfileRoute() {
   const confirmPdfImport = async () => {
     if (!pdfPreview) return;
     try {
-      const context = contextRef.current;
       const plan = planCasImport({ sip: state.sip, demat: state.demat }, pdfPreview);
       // Apply the plan to state
       Object.assign(state.sip, plan.sip);
