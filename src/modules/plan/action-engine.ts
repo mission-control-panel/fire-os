@@ -54,9 +54,10 @@ export function generateActionItems(state: FireOSState): ActionItem[] {
     });
   });
 
-  // 2. Drawdown > 10% (urgent)
+  // 2. Drawdown > 10% (urgent) — only when market data is available; an
+  // unavailable drawdown must not silently gate or trigger the crash protocol.
   const float = floatIndicator(state);
-  if (float.drawdownPercent > 10) {
+  if (float.drawdownPercent !== null && float.drawdownPercent > 10) {
     addAction({
       id: `drawdown-crash-${currentYear}-${currentMonth}`,
       priority: 'urgent',

@@ -41,7 +41,8 @@ export interface ValuationCoverage {
   totalHoldings: number;
   pricedHoldings: number;
   unpricedHoldings: number;
-  coveragePercent: number;
+  /** Null when no holdings exist — 100 would be a vacuous "fully priced" claim. */
+  coveragePercent: number | null;
   staleHoldings: number;
   hasUnknownValues: boolean;
   /** Human-readable provenance for the entries contributing to the total. */
@@ -58,7 +59,7 @@ function valuationStatus(entry: { nav: number; timestamp: string; ttl: number; s
 }
 
 function emptyCoverage(): ValuationCoverage {
-  return { totalHoldings: 0, pricedHoldings: 0, unpricedHoldings: 0, coveragePercent: 100, staleHoldings: 0, hasUnknownValues: false, sources: [] };
+  return { totalHoldings: 0, pricedHoldings: 0, unpricedHoldings: 0, coveragePercent: null, staleHoldings: 0, hasUnknownValues: false, sources: [] };
 }
 
 export interface NetWorthAttribution {
@@ -203,7 +204,7 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
       totalHoldings,
       pricedHoldings,
       unpricedHoldings: totalHoldings - pricedHoldings,
-      coveragePercent: totalHoldings > 0 ? (pricedHoldings / totalHoldings) * 100 : 100,
+      coveragePercent: totalHoldings > 0 ? (pricedHoldings / totalHoldings) * 100 : null,
       staleHoldings: sources.filter(source => source.status === 'stale').length,
       hasUnknownValues: totalHoldings !== pricedHoldings || sources.some(source => source.status === 'stale'),
       sources,
@@ -280,7 +281,7 @@ export function sipStatus(state: FireOSState): SIPStatusKPI {
   const portfolioXirr = calculatePortfolioXirr(state, funds);
 
   coverage.unpricedHoldings = coverage.totalHoldings - coverage.pricedHoldings;
-  coverage.coveragePercent = coverage.totalHoldings > 0 ? (coverage.pricedHoldings / coverage.totalHoldings) * 100 : 100;
+  coverage.coveragePercent = coverage.totalHoldings > 0 ? (coverage.pricedHoldings / coverage.totalHoldings) * 100 : null;
   coverage.staleHoldings = coverage.sources.filter(source => source.status === 'stale').length;
   coverage.hasUnknownValues = coverage.unpricedHoldings > 0 || coverage.sources.some(source => source.status === 'stale');
   // Partial coverage: P&L over priced funds only (matching invested subset);
@@ -323,7 +324,10 @@ function calculatePortfolioXirr(
   const coveredFunds = new Set<string>();
   for (const transaction of state.transactionLedger?.transactions ?? []) {
     const date = new Date(`${transaction.date}T00:00:00Z`);
-    if (!isValid(date) || date.getTime() > Date.now()) return { rate: null, provenance: 'unavailable' };
+    // One bad row (unparseable or future-dated) must not null the whole
+    // portfolio XIRR: skip it. A fund whose only flows are skipped is simply
+    // no longer ledger-covered and falls back to the SIP-schedule estimate.
+    if (!isValid(date) || date.getTime() > Date.now()) continue;
     const fundKey = transaction.instrumentId ? fundKeys.get(transaction.instrumentId) : undefined;
     if (!fundKey) continue;
     const amount = transaction.amountPaise / 100;
@@ -434,29 +438,36 @@ export function fiProgress(state: FireOSState): FIProgressKPI {
 
 /**
  * Float Indicator KPI - market drawdown indicator
- * Shows how much market has fallen from 52-week high
+ * Shows how much market has fallen from 52-week high.
+ * All fields are null when no complete market data (level + 52-week high)
+ * is available — reporting 0 would claim "no drawdown", which we cannot know.
  */
 export interface FloatIndicatorKPI {
-  niftyLevel: number;
-  niftyHigh52w: number;
-  drawdownPercent: number;
-  drawdownAmount: number;
+  niftyLevel: number | null;
+  niftyHigh52w: number | null;
+  drawdownPercent: number | null;
+  drawdownAmount: number | null;
 }
 
 export function floatIndicator(state: FireOSState): FloatIndicatorKPI {
-  // Use niftyData if available, otherwise niftyHigh as fallback
-  const niftyLevel = state.niftyData?.level ?? state.niftyHigh ?? 0;
-  const niftyHigh52w = state.niftyHigh ?? niftyLevel;
+  const niftyData = state.niftyData;
+  const niftyLevel = niftyData?.level ?? null;
+  // A legacy 52-week high alone does not tell us the current level, so the
+  // drawdown stays unavailable rather than pretending the market is at its high.
+  const niftyHigh52w = niftyData?.high52w ?? null;
 
-  // Calculate drawdown
+  if (niftyLevel === null || !Number.isFinite(niftyLevel) || niftyLevel <= 0
+    || niftyHigh52w === null || !Number.isFinite(niftyHigh52w) || niftyHigh52w <= 0) {
+    return { niftyLevel: null, niftyHigh52w: null, drawdownPercent: null, drawdownAmount: null };
+  }
+
   const drawdownAmount = niftyHigh52w - niftyLevel;
-  const drawdownPercent = niftyHigh52w > 0 ? (drawdownAmount / niftyHigh52w) * 100 : 0;
 
   return {
-    niftyLevel: isFinite(niftyLevel) ? niftyLevel : 0,
-    niftyHigh52w: isFinite(niftyHigh52w) ? niftyHigh52w : 0,
-    drawdownPercent: isFinite(drawdownPercent) ? Math.max(0, drawdownPercent) : 0,
-    drawdownAmount: isFinite(drawdownAmount) ? drawdownAmount : 0,
+    niftyLevel,
+    niftyHigh52w,
+    drawdownPercent: Math.max(0, (drawdownAmount / niftyHigh52w) * 100),
+    drawdownAmount,
   };
 }
 

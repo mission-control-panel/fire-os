@@ -53,7 +53,7 @@ export interface SanitizedContext {
   /** Net worth range */
   netWorthRange: BalanceRange;
   /** Aggregation confidence; unknown valuations must not be treated as losses. */
-  valuation: { coveragePercent: number; unpricedHoldings: number; staleHoldings: number; status: 'complete' | 'partial' };
+  valuation: { coveragePercent: number | null; unpricedHoldings: number; staleHoldings: number; status: 'complete' | 'partial' };
   /** Same deterministic retirement engine used by the dashboard, reduced to safe ranges. */
   retirementProjection: {
     status: 'projected' | 'already-retired' | 'unreachable' | 'unavailable';
@@ -210,7 +210,7 @@ export function buildContextSummary(
     holdingsSummary,
     netWorthRange: bucketBalance(netWorth),
     valuation: {
-      coveragePercent: Number(valuation.coveragePercent.toFixed(1)),
+      coveragePercent: valuation.coveragePercent === null ? null : Number(valuation.coveragePercent.toFixed(1)),
       unpricedHoldings: valuation.unpricedHoldings,
       staleHoldings: valuation.staleHoldings,
       status: valuation.hasUnknownValues ? 'partial' : 'complete',

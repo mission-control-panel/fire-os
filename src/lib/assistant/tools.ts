@@ -32,7 +32,7 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
     case 'portfolio_summary':
       return { tool: 'portfolio_summary', ok: true, provenance, data: {
         netWorth, liabilities, breakdown,
-        pricedPercent: Number(valuation.coveragePercent.toFixed(1)),
+        pricedPercent: valuation.coveragePercent === null ? null : Number(valuation.coveragePercent.toFixed(1)),
         unpricedHoldings: valuation.unpricedHoldings, staleHoldings: valuation.staleHoldings,
       } };
     case 'allocation_drift':

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initializeState } from '../../types/state';
-import { attributeNetWorthChange, calculatePeriodReturn, esopConcentration, sipStatus, summarizeOtherHoldings, totalNetWorth } from './kpis';
+import { attributeNetWorthChange, calculatePeriodReturn, esopConcentration, floatIndicator, sipStatus, summarizeOtherHoldings, totalNetWorth } from './kpis';
 import { calculateCoastFire } from '../calculators/scenario-modeler';
 import { createFeaturePorts } from '../../core/feature-ports';
 import { calculateXirr } from '../../lib/calculations';
@@ -128,6 +128,70 @@ describe('XIRR calculations', () => {
     const result = sipStatus(state);
     expect(result.totalXIRR).toBeNull();
     expect(result.totalXIRRProvenance).toBe('unavailable');
+  });
+
+  it('falls back to estimated XIRR when a single ledger row is future-dated', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2025-01-01T00:00:00Z'));
+    const state = initializeState();
+    state.sip = { fund: { name: 'Fund', schemeCode: '123', units: 200, startDate: '2024-01', monthlyAmount: 1_000 } };
+    state.nav = { '123': { schemeCode: '123', nav: 200, timestamp: '2025-01-01T00:00:00Z', ttl: 3_600_000 } };
+    state.transactionLedger.transactions = [
+      { id: 'buy', dedupKey: 'buy', date: '2024-01-01', type: 'purchase', accountId: 'brokerage', instrumentId: 'fund', amountPaise: 100_000, costProvenance: 'exact' },
+      { id: 'future', dedupKey: 'future', date: '2026-01-01', type: 'purchase', accountId: 'brokerage', instrumentId: 'fund', amountPaise: 10_000, costProvenance: 'exact' },
+    ];
+    const result = sipStatus(state);
+    // One bad row must not null the whole portfolio XIRR: the valid row is
+    // kept (previously any future-dated row nulled the portfolio), the bad
+    // row is skipped, and the fund stays ledger-covered.
+    expect(result.totalXIRRProvenance).toBe('actual-ledger');
+    expect(result.totalXIRR).not.toBeNull();
+  });
+
+  it('skips an unparseable ledger date and keeps usable rows', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2025-01-01T00:00:00Z'));
+    const state = initializeState();
+    state.sip = { fund: { name: 'Fund', schemeCode: '123', units: 100, startDate: '2024-01', monthlyAmount: 1_000 } };
+    state.nav = { '123': { schemeCode: '123', nav: 200, timestamp: '2025-01-01T00:00:00Z', ttl: 3_600_000 } };
+    state.transactionLedger.transactions = [
+      { id: 'bad-date', dedupKey: 'bad-date', date: 'not-a-date', type: 'purchase', accountId: 'brokerage', instrumentId: 'fund', amountPaise: 100_000, costProvenance: 'exact' },
+    ];
+    const result = sipStatus(state);
+    // No usable ledger rows remain, so the SIP schedule estimate covers the fund.
+    expect(result.totalXIRRProvenance).toBe('estimated-sip');
+    expect(result.totalXIRR).not.toBeNull();
+  });
+});
+
+describe('floatIndicator', () => {
+  it('reports null drawdown when no Nifty data is available', () => {
+    const state = initializeState();
+    expect(floatIndicator(state)).toEqual({ niftyLevel: null, niftyHigh52w: null, drawdownPercent: null, drawdownAmount: null });
+  });
+
+  it('reports null drawdown when only a legacy 52-week high exists', () => {
+    const state = initializeState();
+    state.niftyHigh = 25_000;
+    expect(floatIndicator(state).drawdownPercent).toBeNull();
+  });
+
+  it('computes drawdown from complete Nifty data', () => {
+    const state = initializeState();
+    state.niftyData = { level: 22_500, high52w: 25_000, timestamp: '2025-01-01T00:00:00Z', source: 'test' };
+    const result = floatIndicator(state);
+    expect(result.drawdownPercent).toBeCloseTo(10, 5);
+    expect(result.drawdownAmount).toBe(2_500);
+    expect(result.niftyLevel).toBe(22_500);
+    expect(result.niftyHigh52w).toBe(25_000);
+  });
+
+  it('clamps a level above the 52-week high to a zero drawdown', () => {
+    const state = initializeState();
+    state.niftyData = { level: 26_000, high52w: 25_000, timestamp: '2025-01-01T00:00:00Z', source: 'test' };
+    const result = floatIndicator(state);
+    expect(result.drawdownPercent).toBe(0);
+    expect(result.drawdownAmount).toBe(-1_000);
   });
 });
 
@@ -345,6 +409,12 @@ describe('truthful valuation coverage', () => {
 
     expect(totalNetWorth(state).valuation).toMatchObject({ pricedHoldings: 1, unpricedHoldings: 0, hasUnknownValues: false });
     expect(sipStatus(state).funds[0].valuation).toBe('zero');
+  });
+
+  it('reports null coverage when no holdings exist, not a vacuous 100%', () => {
+    const state = initializeState();
+    expect(totalNetWorth(state).valuation.coveragePercent).toBeNull();
+    expect(sipStatus(state).valuation.coveragePercent).toBeNull();
   });
 });
 
