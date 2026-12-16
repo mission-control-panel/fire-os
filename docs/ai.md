@@ -160,7 +160,21 @@ recursive leaf-level diff. Arrays are shown as section replacements.
 
 If write consent is disabled, the proposal is not applied and the UI asks the
 user to enable writes. With consent, the user sees before/after fields and
-chooses Confirm or Reject. `classifyProposal()` requires reauthentication for
+chooses Confirm or Reject. Task management rides this same flow as a DELTA,
+never a list replacement: `todos` items upsert by id (omitted fields of
+existing tasks — notes, `createdAt`, done flag — are preserved client-side)
+and deletions travel in the proposal-only `todoDeleteIds` key, which the
+client interprets and strips before persistence. `todos` and
+`todoDeleteIds` are allowlisted on both sides (client
+`ASSISTANT_WRITABLE_KEYS` and the Worker `shared/assistant-policy.js`
+allowlists). Task titles reach the model only behind the separate opt-in
+`assistant.shareTasks` (default off; "Share task titles with the Assistant"
+toggle next to Send exact figures) — when off, context `tasks` is empty and
+the model must not propose task changes. When on, context carries
+id/title/dueDate/done for every task (notes and `createdAt` never leave the
+device), the `todos_list` tool reports id/title/dueDate plus open/overdue
+counts, task diffs render per-task (add/complete/delete by title), and any
+deletion is classified destructive so it requires re-authentication. `classifyProposal()` requires reauthentication for
 removed holding entries, numeric deltas ≥₹1,000,000, and list reductions of at
 least 10. Google users reauthenticate by popup; password users re-enter the
 password; guests must type `CONFIRM`. Unsupported provider types have no

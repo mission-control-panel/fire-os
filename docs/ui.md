@@ -250,7 +250,13 @@ assumption; overdue and missing-input states remain visible.
   100×(1−HHI)), FundVerdictsCard, BudgetSummary (planned vs actual for the
   current month), RemindersPreview, DipAlertBanner (≥3% below month's first
   Nifty level), expense category totals + filter. Plan gains a Reminders card
-  with overdue/30d/90d/type filters. Profile gains Deposits/Gold/Schemes,
+  with overdue/30d/90d/type filters and a My tasks card (Plan route): add a
+  task with optional due date/note, complete or delete it; open tasks with due
+  dates feed the same Reminders hub (kind `todo`), the Dashboard reminders
+  preview, and opt-in browser notifications. Profile's Inflation assumption
+  has a "Fetch latest India CPI" button (`src/modules/api/inflation.ts`:
+  World Bank `FP.CPI.TOTL.ZG` for India, no key, suggest-only until clicked;
+  manual entry remains the fallback). Profile gains Deposits/Gold/Schemes,
   Budget targets, extra expense categories, loan rate/EMI/due-day fields,
   ESOP salary-%/dividend inputs, and Export Profile for AI (sanitized).
 

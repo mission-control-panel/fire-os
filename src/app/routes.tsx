@@ -9,6 +9,7 @@ import { PortfolioWorkspaceRoute } from './routes/portfolio';
 import { PlanRoute } from './routes/plan';
 import { InsuranceRoute } from './routes/insurance';
 import { EsopRoute } from './routes/esop';
+import { ProfileRoute } from './routes/profile';
 
 /** Routes whose React implementation owns the container id (migrated). */
 const MIGRATED_ROUTES: Record<string, ReactNode> = {
@@ -18,6 +19,7 @@ const MIGRATED_ROUTES: Record<string, ReactNode> = {
   plan: <PlanRoute />,
   insurance: <InsuranceRoute />,
   esop: <EsopRoute />,
+  profile: <ProfileRoute />,
 };
 
 /**

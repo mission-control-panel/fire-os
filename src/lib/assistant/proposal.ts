@@ -15,7 +15,7 @@ const FORBIDDEN_KEYS = new Set(['currentUser', '_lastSavedAt', '_syncMetadata'])
 const ASSISTANT_WRITABLE_KEYS = new Set([
   'profile', 'mf', 'fd', 'epf', 'sip', 'esop', 'bonds', 'otherHoldings', 'liabilities', 'demat',
   'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'todos',
 ]);
 const HOLDING_KEYS = [
   'mf',
@@ -81,10 +81,40 @@ export function stripRuntime(
   return persisted;
 }
 
+/** Proposal-only pseudo-key: task ids to delete. Interpreted client-side, never persisted. */
+export const TODO_DELETE_IDS_KEY = 'todoDeleteIds';
+
+/**
+ * Apply a task delta: proposed items upsert by id (omitted fields of existing
+ * tasks are preserved), then `deleteIds` are removed. Malformed items pass
+ * through untouched so the strict schema rejects the candidate cleanly.
+ */
+function applyTodoDelta(current: unknown, proposed: unknown, deleteIds: unknown): unknown {
+  const list: Array<Record<string, unknown>> = Array.isArray(current)
+    ? current.filter(isPlainObject).map((t) => ({ ...t }))
+    : [];
+  if (Array.isArray(proposed)) {
+    for (const item of proposed) {
+      if (!isPlainObject(item) || typeof item.id !== 'string' || !item.id) {
+        list.push(item as Record<string, unknown>);
+        continue;
+      }
+      const idx = list.findIndex((t) => t.id === item.id);
+      if (idx >= 0) list[idx] = { ...list[idx], ...item };
+      else list.push({ ...item });
+    }
+  }
+  if (!Array.isArray(deleteIds)) return list;
+  const deleted = new Set(deleteIds.filter((d): d is string => typeof d === 'string'));
+  return list.filter((t) => !deleted.has(t.id as string));
+}
+
 /**
  * Merge proposal keys into a candidate state (one-level merge for plain
  * objects so minimal proposals like { profile: { fiTarget } } keep the rest
- * of the section intact). Returns a fresh object; never mutates inputs.
+ * of the section intact). `todos` is delta-upserted by id plus
+ * `todoDeleteIds` removals, never wholesale-replaced. Returns a fresh
+ * object; never mutates inputs.
  */
 export function buildCandidate(
   current: FireOSState,
@@ -92,9 +122,17 @@ export function buildCandidate(
 ): FireOSState {
   const candidate = deepClone(current);
   for (const [key, value] of Object.entries(proposal)) {
+    if (key === TODO_DELETE_IDS_KEY) continue;
     const currentSection = (current as unknown as Record<string, unknown>)[key];
-    (candidate as unknown as Record<string, unknown>)[key] = mergePlainObjects(currentSection, value);
+    (candidate as unknown as Record<string, unknown>)[key] = key === 'todos'
+      ? applyTodoDelta(currentSection, value, proposal[TODO_DELETE_IDS_KEY])
+      : mergePlainObjects(currentSection, value);
   }
+  // Delete-only proposals (no `todos` key) still apply their removals.
+  if (!(TODO_DELETE_IDS_KEY in proposal) || 'todos' in proposal) return candidate;
+  (candidate as unknown as Record<string, unknown>).todos = applyTodoDelta(
+    (current as unknown as Record<string, unknown>).todos, [], proposal[TODO_DELETE_IDS_KEY],
+  );
   return candidate;
 }
 
@@ -118,7 +156,25 @@ export function computeDiff(
     }
     diff.push({ path, before, after });
   };
-  for (const key of new Set([...Object.keys(currentRec), ...Object.keys(candidateRec)])) visit(key, currentRec[key], candidateRec[key]);
+  for (const key of new Set([...Object.keys(currentRec), ...Object.keys(candidateRec)])) {
+    // Tasks diff by id so add/complete/delete read as named changes, not one JSON blob.
+    if (key === 'todos' && Array.isArray(currentRec[key]) && Array.isArray(candidateRec[key])) {
+      const byId = (list: unknown[]): Map<string, Record<string, unknown>> =>
+        new Map(list.filter(isPlainObject).map((t) => [String(t.id), t]));
+      const beforeById = byId(currentRec[key] as unknown[]);
+      const afterById = byId(candidateRec[key] as unknown[]);
+      for (const [id, afterItem] of afterById) {
+        const beforeItem = beforeById.get(id);
+        if (!beforeItem) diff.push({ path: `todos.${id}`, before: undefined, after: afterItem.title ?? afterItem });
+        else visit(`todos.${id}`, beforeItem, afterItem);
+      }
+      for (const [id, beforeItem] of beforeById) {
+        if (!afterById.has(id)) diff.push({ path: `todos.${id}`, before: beforeItem.title ?? beforeItem, after: undefined });
+      }
+      continue;
+    }
+    visit(key, currentRec[key], candidateRec[key]);
+  }
   return diff;
 }
 
@@ -142,6 +198,13 @@ export function applyAssistantProposal(
   }
 
   for (const key of keys) {
+    if (key === TODO_DELETE_IDS_KEY) {
+      const ids = proposal[key];
+      if (!Array.isArray(ids) || ids.length > 100 || ids.some((v) => typeof v !== 'string')) {
+        return { ok: false, reason: 'todoDeleteIds must be an array of task id strings.' };
+      }
+      continue;
+    }
     if (FORBIDDEN_KEYS.has(key) || key.startsWith('_')) {
       return { ok: false, reason: `Proposal may not modify runtime field "${key}".` };
     }
@@ -179,6 +242,13 @@ export function classifyProposal(
   const currentRec = current as unknown as Record<string, unknown>;
 
   for (const [key, value] of Object.entries(proposal)) {
+    if (key === TODO_DELETE_IDS_KEY && Array.isArray(value)) {
+      const currentTodos = (Array.isArray(currentRec.todos) ? currentRec.todos : []) as Array<Record<string, unknown>>;
+      const deleted = currentTodos.filter((t) => value.includes(t.id));
+      if (deleted.length > 0) {
+        reasons.push(`Deletes ${deleted.length} task(s): ${deleted.map((t) => `"${String(t.title ?? t.id)}"`).join(', ')}`);
+      }
+    }
     if (
       (HOLDING_KEYS as readonly string[]).includes(key) &&
       isPlainObject(value) &&
@@ -210,7 +280,9 @@ export function classifyProposal(
       }
     };
     visit(key, currentRec[key], value);
-    if (Array.isArray(value) && Array.isArray(currentRec[key])) {
+    // `todos` is a delta (upserts), so its length vs the full list means
+    // nothing; deletions are already classified via todoDeleteIds above.
+    if (key !== 'todos' && Array.isArray(value) && Array.isArray(currentRec[key])) {
       const beforeArr = currentRec[key] as unknown[];
       if (value.length < beforeArr.length && beforeArr.length - value.length >= 10) {
         reasons.push(`Bulk removal from "${key}" (${beforeArr.length} → ${value.length})`);
@@ -230,9 +302,11 @@ export function applyValidatedProposal(
   state: FireOSState,
   proposal: Record<string, unknown>
 ): void {
+  const candidate = buildCandidate(state, proposal) as unknown as Record<string, unknown>;
   const stateRec = state as unknown as Record<string, unknown>;
-  for (const [key, value] of Object.entries(proposal)) {
-    const currentSection = stateRec[key];
-    stateRec[key] = mergePlainObjects(currentSection, value);
+  for (const key of Object.keys(proposal)) {
+    if (key === TODO_DELETE_IDS_KEY) continue;
+    stateRec[key] = candidate[key];
   }
+  if (!('todos' in proposal) && TODO_DELETE_IDS_KEY in proposal) stateRec.todos = candidate.todos;
 }

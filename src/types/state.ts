@@ -88,6 +88,17 @@ export interface Goal {
   riskBucket: GoalRiskBucket;
 }
 
+/** A user task with an optional due date; due open tasks feed the Reminders hub. */
+export interface TodoItem {
+  id: string;
+  title: string;
+  /** Due date in `YYYY-MM-DD` format; absent means no reminder date. */
+  dueDate?: string;
+  note?: string;
+  done: boolean;
+  createdAt: string;
+}
+
 /** What kind of milestone a liquidation rule reacts to. */
 export type LiquidationRuleKind = 'marriage' | 'childBirth' | 'jobChange' | 'goal' | 'holdingPeriod' | 'custom';
 
@@ -318,9 +329,17 @@ export interface FireOSState {
      * only range buckets are sent unless the user turns this on.
      */
     sendExactFigures: boolean;
+    /**
+     * Opt-in to include task titles (never notes) in the Assistant context so
+     * it can manage the task list. Defaults to false.
+     */
+    shareTasks: boolean;
   };
   /** Bounded CAS import history (metadata only; newest first). */
   casImports: CasImportRecord[];
+
+  // User tasks (Plan > My tasks); Assistant-manageable via proposals
+  todos: TodoItem[];
 }
 
 /**
@@ -386,7 +405,7 @@ export const PERSISTED_STATE_KEYS = [
   'goals',
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports', 'todos',
   'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories',
 ] as const;
 
@@ -519,6 +538,14 @@ const goalSchema = z.strictObject({
   priority: finiteNumberSchema,
   riskBucket: z.enum(['low', 'medium', 'high']),
 });
+const todoSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).refine((title) => title.trim().length > 0 && title.length <= 200),
+  dueDate: exactOptional(dateOnlySchema),
+  note: exactOptional(z.string().max(500)),
+  done: z.boolean(),
+  createdAt: timestampSchema,
+});
 const liquidationRuleSchema = z.strictObject({
   id: z.string().min(1).max(64),
   kind: z.enum(['marriage', 'childBirth', 'jobChange', 'goal', 'holdingPeriod', 'custom']),
@@ -638,7 +665,7 @@ const persistedPortfolioShape = {
     }).optional(),
   })),
   liquidationRules: exactOptional(z.array(liquidationRuleSchema).max(50)),
-  assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean() })),
+  assistant: exactOptional(z.strictObject({ sendExactFigures: z.boolean(), shareTasks: exactOptional(z.boolean()) })),
   casImports: exactOptional(z.array(z.strictObject({
     id: z.string().min(1).max(100), source: z.enum(['MFCENTRAL', 'MANUAL']), kind: z.enum(['SUMMARY', 'DETAILED', 'UNKNOWN']),
     asOnDate: z.string().max(10), importedAt: timestampSchema, parserVersion: z.string().min(1).max(40),
@@ -647,6 +674,10 @@ const persistedPortfolioShape = {
     added: z.number().int().min(0), updated: z.number().int().min(0), untouched: z.number().int().min(0),
     status: z.literal('COMPLETED'),
   })).max(MAX_CAS_IMPORTS)),
+  todos: exactOptional(z.array(todoSchema).max(100).refine(
+    (todos) => new Set(todos.map((todo) => todo.id)).size === todos.length,
+    { message: 'Task ids must be unique.' },
+  )),
 };
 
 /** Exact allowlisted persisted shape; omitted sections remain valid for legacy data. */
@@ -834,15 +865,48 @@ export function initializeState(): FireOSState {
     ],
 
     // Assistant preferences (opt-in; off by default)
-    assistant: { sendExactFigures: false },
+    assistant: { sendExactFigures: false, shareTasks: false },
     casImports: [],
+    todos: [],
   };
   return defineMarketHistory(state, {});
 }
 
+/**
+ * Convert stray percent fields written by an early React Profile port
+ * (`profile.assumptionInflation` etc.) into the canonical fraction assumptions,
+ * so such payloads pass the strict profile schema instead of being rejected.
+ */
+function convertLegacyAssumptionFields(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.profile)) return value;
+  const profile = { ...value.profile } as Record<string, unknown>;
+  const ranges: Record<string, { canonical: string; min: number; max: number }> = {
+    assumptionReturn: { canonical: 'expectedReturn', min: -0.5, max: 1 },
+    assumptionInflation: { canonical: 'inflation', min: -0.5, max: 1 },
+    assumptionWithdrawal: { canonical: 'withdrawalRate', min: 0.001, max: 1 },
+    assumptionStepUp: { canonical: 'sipStepUp', min: -0.5, max: 1 },
+  };
+  const assumptions: Record<string, unknown> = isRecord(profile.assumptions) ? { ...profile.assumptions } : {};
+  let changed = false;
+  for (const [stray, { canonical, min, max }] of Object.entries(ranges)) {
+    if (!(stray in profile)) continue;
+    const raw = profile[stray];
+    delete profile[stray];
+    changed = true;
+    // Convert only finite in-range numbers; anything else is dropped so a
+    // poisoned stray can never make the whole payload fail strict validation.
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    const fraction = raw / 100;
+    if (fraction < min || fraction > max) continue;
+    if (assumptions[canonical] === undefined) assumptions[canonical] = fraction;
+  }
+  if (!changed) return value;
+  return { ...value, profile: { ...profile, assumptions } };
+}
+
 /** Fill omitted top-level persisted sections with current application defaults. */
 export function normalizePersistedState(value: unknown): FireOSState | null {
-  const payload = dropMalformedMarketHistory(migratePersistedData(value));
+  const payload = convertLegacyAssumptionFields(dropMalformedMarketHistory(migratePersistedData(value)));
   if (!isPersistedPortfolioData(payload)) return null;
 
   const defaults = initializeState();
@@ -992,6 +1056,8 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
       ),
     }),
     ...(incoming.assistant && { assistant: { ...existing.assistant, ...incoming.assistant } }),
+    // Tasks: incoming list replaces wholesale so deletions are not resurrected by a union merge.
+    ...(incoming.todos && { todos: incoming.todos }),
     // CAS import history: union by id (incoming wins), newest first, bounded.
     ...(incoming.casImports && {
       casImports: Array.from(new Map([...existing.casImports, ...incoming.casImports].map((r) => [r.id, r])).values())

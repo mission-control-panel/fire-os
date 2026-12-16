@@ -107,8 +107,8 @@ test('legacy surfaces follow the system preference when no theme is stored', asy
   const read = () =>
     page.evaluate(() => {
       const root = getComputedStyle(document.documentElement);
-      const card = document.querySelector('.plan-card')!;
-      const title = document.querySelector('.plan-card-title')!;
+      const card = document.querySelector('.calc-card')!;
+      const title = card.querySelector('h3')!;
       return {
         stored: localStorage.getItem('fire-os-theme'),
         bgPrimary: root.getPropertyValue('--bg-primary').trim(),
@@ -118,12 +118,14 @@ test('legacy surfaces follow the system preference when no theme is stored', asy
     });
 
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.goto('/plan');
-  // The legacy bridge renders Plan after auth resolves, and a cold Vite server can
+  // Plan migrated to React (token-based cards); Calculators is the still-legacy
+  // surface this test guards, so it reads a `.calc-card` there instead.
+  await page.goto('/calculators');
+  // The legacy bridge renders Calculators after auth resolves, and a cold Vite server can
   // take well over Playwright's 5s default. Wait generously: without this the RED
   // run can die on a missing card instead of on the contrast assertion, which would
   // make the test fail for a timing reason rather than the defect it guards.
-  await expect(page.locator('#plan .plan-card').first()).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#calculators .calc-card').first()).toBeVisible({ timeout: 20_000 });
   const light = await read();
 
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -135,7 +137,7 @@ test('legacy surfaces follow the system preference when no theme is stored', asy
 
   // The legacy token and the card that reads it must both react to the system.
   expect(dark.bgPrimary, '--bg-primary in dark').not.toBe(light.bgPrimary);
-  expect(dark.cardBg, '.plan-card background in dark').not.toBe(light.cardBg);
+  expect(dark.cardBg, '.calc-card background in dark').not.toBe(light.cardBg);
 
   // Relative lightness, so the assertion survives a palette change. A light card in
   // dark mode is the defect: every channel of the dark card must be below the light one.
@@ -143,8 +145,10 @@ test('legacy surfaces follow the system preference when no theme is stored', asy
   // is lightness (0-100) — compare that directly instead of reading it as an RGB
   // channel (the hue, ~264, would otherwise masquerade as a bright channel).
   const lightness = (c: string): number => {
-    const oklch = c.match(/oklch\(\s*([\d.]+)%/);
-    if (oklch) return Number(oklch[1]);
+    // Chrome serialises oklch lightness either as a percentage (declared
+    // values) or a 0–1 fraction (computed values) depending on the property.
+    const oklch = c.match(/oklch\(\s*([\d.]+)(%?)/);
+    if (oklch) return oklch[2] === '%' ? Number(oklch[1]) : Number(oklch[1]) * 100;
     const channels = (c.match(/[\d.]+/g) ?? []).map(Number).slice(0, 3);
     return Math.max(...channels) / 2.55;
   };

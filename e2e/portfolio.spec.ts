@@ -69,15 +69,17 @@ test('keeps profile controls usable on a narrow viewport', async ({ page }) => {
   await page.goto('/profile');
 
   await expect(page.getByRole('heading', { name: 'Portfolio Profile' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Holdings' }).click();
   await expect(page.getByRole('heading', { name: 'Liabilities' })).toBeVisible();
-  await page.getByRole('button', { name: '+ Add Liability' }).click();
+  await page.getByRole('button', { name: /Add Liability/ }).click();
+  await page.getByRole('button', { name: 'Edit liability' }).click();
   await page.locator('#liability-name-1').fill('Home loan');
   await page.locator('#liability-amount-1').fill('500000');
-  await page.locator('.edit-liability-btn').click();
-  await page.locator('.edit-liability-btn').click();
+  await page.getByRole('button', { name: 'Save liability' }).click();
+  await page.getByRole('button', { name: 'Edit liability' }).click();
   await page.locator('#liability-amount-1').fill('450000');
-  await page.locator('.edit-liability-btn').click();
-  await page.locator('.delete-liability-btn').click();
+  await page.getByRole('button', { name: 'Save liability' }).click();
+  await page.getByRole('button', { name: 'Delete liability' }).click();
   await expect(page.locator('#liability-name-1')).toHaveCount(0);
   await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390);
 });
@@ -101,6 +103,7 @@ test('closes the mobile navigation after keyboard route selection', async ({ pag
 test('downloads a portfolio CSV from Profile', async ({ page }) => {
   await page.goto('/profile');
   const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('tab', { name: 'Data Management' }).click();
   await page.getByRole('button', { name: 'Export CSV' }).click();
   const download = await downloadPromise;
 

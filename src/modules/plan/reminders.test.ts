@@ -18,6 +18,19 @@ describe('reminders', () => {
     expect(filterReminders(reminders, 'overdue').every((r) => r.priority === 'overdue')).toBe(true);
   });
 
+  it('surfaces open due-date tasks as todo reminders, skipping done and undated ones', () => {
+    const state = initializeState();
+    state.todos = [
+      { id: 't1', title: 'Renew insurance', dueDate: '2026-01-05', done: false, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 't2', title: 'Done thing', dueDate: '2026-01-02', done: true, createdAt: '2026-01-01T00:00:00Z' },
+      { id: 't3', title: 'Someday', done: false, createdAt: '2026-01-01T00:00:00Z' },
+    ];
+    const reminders = generateReminders(state, new Date('2026-01-10T00:00:00'));
+    expect(reminders).toEqual([
+      expect.objectContaining({ id: 'todo-t1', kind: 'todo', priority: 'overdue', title: 'Renew insurance' }),
+    ]);
+  });
+
   it('returns empty for a fresh state', () => {
     expect(generateReminders(initializeState(), new Date('2026-01-10T00:00:00'))).toEqual([]);
   });

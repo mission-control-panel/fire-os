@@ -57,7 +57,7 @@ export function InsuranceRoute() {
     save();
   };
 
-  const display = (value: number | null) => (value === null ? 'Unavailable' : formatCurrency(value, 0));
+  const display = (value: number | null) => (value === null ? 'Unavailable' : <span className="tabular-nums">{formatCurrency(value, 0)}</span>);
 
   return (
     <div className="flex flex-col gap-6">

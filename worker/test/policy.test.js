@@ -157,6 +157,14 @@ describe('extractProposedChanges', () => {
     expect(extractProposedChanges(reply)).toEqual({ profile: { age: 40 } });
   });
 
+  it('passes through a todos delta proposal including todoDeleteIds', () => {
+    const reply = '{"todos":[{"id":"todo-a","done":true}],"todoDeleteIds":["todo-b"]}';
+    expect(extractProposedChanges(reply)).toEqual({
+      todos: [{ id: 'todo-a', done: true }],
+      todoDeleteIds: ['todo-b'],
+    });
+  });
+
   it('returns null when only non-allowlisted keys are present', () => {
     expect(extractProposedChanges('{"assistantActions":[],"foo":1}')).toBeNull();
   });

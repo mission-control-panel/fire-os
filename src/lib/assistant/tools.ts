@@ -10,7 +10,7 @@ import { projectDefaultRetirement } from '../../modules/retirement/retirement-en
 import { planGoal } from '../../modules/plan/goal-planning';
 
 export const ASSISTANT_TOOL_NAMES = [
-  'portfolio_summary', 'allocation_drift', 'emergency_runway', 'retirement_projection', 'goals_progress', 'insurance_gap',
+  'portfolio_summary', 'allocation_drift', 'emergency_runway', 'retirement_projection', 'goals_progress', 'insurance_gap', 'todos_list',
 ] as const;
 export type AssistantToolName = (typeof ASSISTANT_TOOL_NAMES)[number];
 
@@ -70,6 +70,15 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
         termGap: Math.max(0, termTarget - num(state.insurance.termLife.currentCover)),
         healthCover: num(state.insurance.health.currentCover), healthTarget,
         healthGap: Math.max(0, healthTarget - num(state.insurance.health.currentCover)),
+      } };
+    }
+    case 'todos_list': {
+      const today = new Date().toISOString().slice(0, 10);
+      const open = (state.todos ?? []).filter((t) => !t.done);
+      return { tool: 'todos_list', ok: true, provenance: { source: 'fire-os task list (Plan > My tasks)', valuationStatus: 'complete' }, data: {
+        openCount: open.length,
+        overdueCount: open.filter((t) => t.dueDate && t.dueDate < today).length,
+        todos: open.map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate ?? null })),
       } };
     }
     default:

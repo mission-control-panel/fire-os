@@ -123,10 +123,13 @@ gold (SGB + physical), gov schemes (PPF/SSY/NSC/MIS), retirement accounts
 (EPF/VPF/NPS), realty, budgets and expense categories; NAV/Nifty/
 FX caches; benchmark tracker; general planning `goals`; fund watchdog inputs; SWP
 and tax calendar; expenses; net-worth history; completed actions and milestones;
-insurance; ESOP detail/vesting, optional typed employee-equity grants and
+insurance; user tasks (`todos`: id, title, optional due date/note, done flag,
+created-at; max 100, replaced wholesale on merge so deletions stick);
+ESOP detail/vesting, optional typed employee-equity grants and
 `liquidationRules` (general ESOP liquidation rules replacing the old fixed
 trigger enum); Assistant preferences
-(`assistant.sendExactFigures`, opt-in and false by default); and `marketHistory`,
+(`assistant.sendExactFigures` and `assistant.shareTasks`, both opt-in and
+false by default); and `marketHistory`,
 a bounded local cache of market series. `currentUser`, `_lastSavedAt`, and
 `_syncMetadata` are runtime-only. `persistedPortfolioSchema` (Zod) and
 `isPersistedPortfolioData()` enforce exact key/nested shapes, types, finite

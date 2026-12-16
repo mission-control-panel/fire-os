@@ -230,6 +230,8 @@ export function renderAssistant(context?: FeatureContext): void {
 
   const exactToggle = root.querySelector<HTMLInputElement>('#assistant-exact-figures');
   if (exactToggle) exactToggle.checked = exactFiguresEnabled();
+  const shareTasksToggle = root.querySelector<HTMLInputElement>('#assistant-share-tasks');
+  if (shareTasksToggle) shareTasksToggle.checked = activeContext?.state.assistant?.shareTasks === true;
 
   syncConsentChrome(root as HTMLElement);
   const chatEl = root.querySelector('#fireos-deep-chat') as DeepChatElement | null;
@@ -250,6 +252,10 @@ function buildAssistantHTML(): string {
           <label class="assistant-exact-toggle">
             <input type="checkbox" id="assistant-exact-figures" ${exactFiguresEnabled() ? 'checked' : ''} />
             Send exact figures
+          </label>
+          <label class="assistant-exact-toggle">
+            <input type="checkbox" id="assistant-share-tasks" ${activeContext?.state.assistant?.shareTasks === true ? 'checked' : ''} />
+            Share task titles with the Assistant
           </label>
           <button type="button" id="assistant-write-consent" class="btn-secondary" aria-pressed="${consent.allowWrites}">
             ${consent.allowWrites ? 'Revoke write access' : 'Agree to write access'}
@@ -321,6 +327,19 @@ function wireListeners(root: HTMLElement): void {
       checked
         ? 'Exact figures will be sent with assistant questions'
         : 'Only range estimates will be sent',
+      3000
+    );
+  });
+
+  root.querySelector('#assistant-share-tasks')?.addEventListener('change', (event) => {
+    if (!activeContext) return;
+    const checked = (event.target as HTMLInputElement).checked;
+    activeContext.state.assistant = { ...activeContext.state.assistant, shareTasks: checked };
+    activeContext.portfolio.save(activeContext.state, { sync: false });
+    showToast(
+      checked
+        ? 'Task titles (never notes) will be sent so the Assistant can manage your task list'
+        : 'Task titles will no longer be sent to the Assistant',
       3000
     );
   });

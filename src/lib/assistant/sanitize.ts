@@ -82,6 +82,12 @@ export interface SanitizedContext {
   deterministicTools: string[];
   goalStatuses: string[];
   insuranceGap: { termGapRange: BalanceRange; healthGapRange: BalanceRange };
+  /**
+   * Tasks (id/title/due date/done only; notes and createdAt never included),
+   * present only when the user opted in via assistant.shareTasks. Empty
+   * otherwise, so task titles never reach the model by default.
+   */
+  tasks: Array<{ id: string; title: string; dueDate: string | null; done: boolean }>;
   /** Whether exact context is included in this request. */
   sendExact: boolean;
   exact?: ExactContext;
@@ -242,6 +248,9 @@ export function buildContextSummary(
       const d = runAssistantTool(state, 'insurance_gap').data;
       return { termGapRange: bucketBalance(Number(d.termGap ?? 0)), healthGapRange: bucketBalance(Number(d.healthGap ?? 0)) };
     })(),
+    tasks: state.assistant?.shareTasks === true
+      ? (state.todos ?? []).map((t) => ({ id: t.id, title: t.title, dueDate: t.dueDate ?? null, done: t.done }))
+      : [],
     sendExact,
   };
 

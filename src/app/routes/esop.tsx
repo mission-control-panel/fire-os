@@ -169,11 +169,11 @@ export function EsopRoute() {
           <div><p className="text-xs text-(--color-muted-foreground)">Net Realized Value</p><p className="font-bold tabular-nums">{formatCurrency(netRealized, 0)}</p></div>
         </div>
         {goalAllocations.map((a) => (
-          <p key={a.label} className="text-sm"><span className="text-(--color-muted-foreground)">{a.label} goal:</span> <strong>{formatCurrency(a.amount, 0)}</strong></p>
+          <p key={a.label} className="text-sm"><span className="text-(--color-muted-foreground)">{a.label} goal:</span> <strong className="tabular-nums">{formatCurrency(a.amount, 0)}</strong></p>
         ))}
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {bucketAllocations.map((b) => (
-            <p key={b.label} className="text-sm"><span className="text-(--color-muted-foreground)">{b.label} — {b.percent}%:</span> <strong>{formatCurrency(b.amount, 0)}</strong></p>
+            <p key={b.label} className="text-sm"><span className="text-(--color-muted-foreground)">{b.label} — {b.percent}%:</span> <strong className="tabular-nums">{formatCurrency(b.amount, 0)}</strong></p>
           ))}
         </div>
       </Card>
@@ -181,10 +181,10 @@ export function EsopRoute() {
       <Card className="flex flex-col gap-3">
         <CardTitle>Employee equity lifecycle</CardTitle>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <p><span className="block text-xs text-(--color-muted-foreground)">Available value</span><strong>{equityPlan.availableValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.availableValueInr, 0)}</strong></p>
-          <p><span className="block text-xs text-(--color-muted-foreground)">Restricted / unvested</span><strong>{equityPlan.restrictedValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.restrictedValueInr, 0)}</strong></p>
+          <p><span className="block text-xs text-(--color-muted-foreground)">Available value</span><strong className="tabular-nums">{equityPlan.availableValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.availableValueInr, 0)}</strong></p>
+          <p><span className="block text-xs text-(--color-muted-foreground)">Restricted / unvested</span><strong className="tabular-nums">{equityPlan.restrictedValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.restrictedValueInr, 0)}</strong></p>
           <p><span className="block text-xs text-(--color-muted-foreground)">Detailed-grant concentration</span><strong>{equityPlan.concentrationPercent === null ? 'Unavailable' : `${equityPlan.concentrationPercent.toFixed(1)}%`}</strong></p>
-          <p><span className="block text-xs text-(--color-muted-foreground)">Detailed-grant goal scenario</span><strong>{equityPlan.liquidationToGoalsInr === null ? 'Unavailable' : formatCurrency(equityPlan.liquidationToGoalsInr, 0)}</strong></p>
+          <p><span className="block text-xs text-(--color-muted-foreground)">Detailed-grant goal scenario</span><strong className="tabular-nums">{equityPlan.liquidationToGoalsInr === null ? 'Unavailable' : formatCurrency(equityPlan.liquidationToGoalsInr, 0)}</strong></p>
         </div>
         {equityPlan.grants.length > 0 ? (
           <ul className="flex flex-col gap-2 text-sm">

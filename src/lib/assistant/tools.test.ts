@@ -41,6 +41,32 @@ describe('assistant deterministic tools (FIRE26-21)', () => {
     expect(r.data.termTarget).toBe(24_000_000); // 10x annual income (2.4M x 10)
     expect(r.data.healthTarget).toBe(2_000_000);
   });
+  it('todos_list returns open tasks with ids and overdue count, without mutating state', () => {
+    const s = makeState();
+    s.todos = [
+      { id: 'todo-a', title: 'Renew passport', dueDate: '2020-01-01', note: 'secret note', done: false, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-b', title: 'Finished', done: true, createdAt: '2024-01-01T00:00:00Z' },
+    ];
+    const before = JSON.stringify(s.todos);
+    const r = runAssistantTool(s, 'todos_list');
+    expect(r.ok).toBe(true);
+    expect(r.data.openCount).toBe(1);
+    expect(r.data.overdueCount).toBe(1);
+    expect(r.data.todos).toEqual([expect.objectContaining({ id: 'todo-a', title: 'Renew passport' })]);
+    expect(JSON.stringify(r.data)).not.toContain('secret note');
+    expect(JSON.stringify(s.todos)).toBe(before);
+    // Task titles reach the model context only behind the shareTasks opt-in,
+    // and then without notes/createdAt.
+    expect(buildContextSummary(s, false).tasks).toEqual([]);
+    s.assistant = { ...s.assistant, shareTasks: true };
+    const ctx = buildContextSummary(s, false);
+    expect(ctx.tasks).toEqual([
+      { id: 'todo-a', title: 'Renew passport', dueDate: '2020-01-01', done: false },
+      { id: 'todo-b', title: 'Finished', dueDate: null, done: true },
+    ]);
+    expect(JSON.stringify(ctx)).not.toContain('secret note');
+  });
+
   it('sanitized context advertises tools without leaking exact goal amounts', () => {
     const ctx = buildContextSummary(makeState(), false);
     expect(ctx.deterministicTools).toEqual([...ASSISTANT_TOOL_NAMES]);

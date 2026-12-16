@@ -1,8 +1,31 @@
 import { AuthButton } from './auth-button';
 import { ThemeToggle } from './theme-toggle';
+import { activeScopeStore } from '../../core/stores';
+import { useStore } from '../hooks/use-store';
 
 /**
- * App header: brand, auth control and theme toggle.
+ * Understated status pill shown only in guest mode: changes stay in this
+ * browser, no cloud sync. Replaces the full-width guest-mode banner.
+ */
+function GuestPill() {
+  const scope = useStore(activeScopeStore);
+  if (scope !== 'local') return null;
+  return (
+    <span
+      role="status"
+      aria-label="Guest mode — changes saved in this browser only"
+      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium
+                 bg-(--status-warn-bg) text-(--status-warn-text)
+                 border border-(--color-border)/50"
+    >
+      <span aria-hidden="true" className="h-3 w-3 rounded-full bg-current opacity-60" />
+      Guest
+    </span>
+  );
+}
+
+/**
+ * App header: brand, auth control, theme toggle, and session status pill.
  *
  * The auth control keeps `#logout-btn`; `AuthSessionController` drives its label
  * and visibility. See components/auth-button.tsx.
@@ -25,6 +48,7 @@ export function AppHeader() {
       <div className="flex items-center gap-2 sm:gap-3">
         <AuthButton />
         <ThemeToggle />
+        <GuestPill />
       </div>
     </header>
   );
