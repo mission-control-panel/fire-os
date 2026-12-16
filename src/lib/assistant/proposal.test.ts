@@ -24,6 +24,30 @@ describe('applyAssistantProposal', () => {
     ]);
   });
 
+  it('accepts a full task-list replacement (add, complete, delete by omission)', () => {
+    const state = initializeState();
+    state.todos = [
+      { id: 'todo-a', title: 'Keep', done: false, createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'todo-b', title: 'Delete me', done: false, createdAt: '2024-01-01T00:00:00Z' },
+    ];
+    const result = applyAssistantProposal(state, {
+      todos: [
+        { id: 'todo-a', title: 'Keep', done: true, createdAt: '2024-01-01T00:00:00Z' },
+        { id: 'todo-c', title: 'New task', dueDate: '2026-02-01', done: false, createdAt: '2026-01-15T00:00:00Z' },
+      ],
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.candidate.todos.map((t) => [t.id, t.done])).toEqual([['todo-a', true], ['todo-c', false]]);
+    expect(state.todos).toHaveLength(2);
+  });
+
+  it('rejects malformed task entries', () => {
+    const state = initializeState();
+    expect(applyAssistantProposal(state, { todos: [{ id: 'x', title: '', done: false, createdAt: '2024-01-01T00:00:00Z' }] })).toMatchObject({ ok: false });
+    expect(applyAssistantProposal(state, { todos: [{ id: 'x', title: 'Ok', done: 'yes', createdAt: '2024-01-01T00:00:00Z' }] })).toMatchObject({ ok: false });
+  });
+
   it('does not mutate the input state', () => {
     const state = initializeState();
     applyAssistantProposal(state, { profile: { fiTarget: 1 } });

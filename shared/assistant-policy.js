@@ -52,6 +52,7 @@ const ASSISTANT_WRITABLE_KEYS = new Set([
   'insurance',
   'esopDetails',
   'liquidationRules',
+  'todos',
 ]);
 const sendExactSchema = z.boolean();
 const messageArrayShapeSchema = z.array(z.unknown()).min(1).max(12);
@@ -97,6 +98,7 @@ export const PERSISTED_ALLOWLIST = Object.freeze([
   'esopDetails',
   'liquidationRules',
   'assistant',
+  'todos',
 ]);
 
 /** @returns {null | { status: number, error: string }} */

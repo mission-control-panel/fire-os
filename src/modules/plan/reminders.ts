@@ -3,7 +3,7 @@ import type { FireOSState } from '../../types/state';
 import { checkWatchdogRules } from '../watchdog/fund-manager-alerts';
 import { nextEmiDate } from '../loans/loan-engine';
 
-export type ReminderKind = 'fd' | 'rd' | 'insurance' | 'loan' | 'tax' | 'swp' | 'goal' | 'watchdog' | 'gov' | 'gold';
+export type ReminderKind = 'fd' | 'rd' | 'insurance' | 'loan' | 'tax' | 'swp' | 'goal' | 'watchdog' | 'gov' | 'gold' | 'todo';
 export type ReminderPriority = 'overdue' | 'due-soon' | 'upcoming';
 
 export interface Reminder {
@@ -69,6 +69,9 @@ export function generateReminders(state: FireOSState, now = new Date()): Reminde
       const due = `${current}-${String(Math.min(28, now.getDate())).padStart(2, '0')}`;
       push({ id: 'swp-monthly', kind: 'swp', title: 'SWP monthly withdrawal', dueDate: due, amount: state.swpSchedule.monthlyAmount, detail: 'Scheduled SWP' });
     }
+  }
+  for (const todo of state.todos ?? []) {
+    if (!todo.done && todo.dueDate) push({ id: `todo-${todo.id}`, kind: 'todo', title: todo.title, dueDate: todo.dueDate, detail: todo.note || 'Task' });
   }
   for (const goal of state.goals ?? []) {
     if (goal.targetDate) push({ id: `goal-${goal.id}`, kind: 'goal', title: `Goal target: ${goal.name}`, dueDate: `${goal.targetDate}-01`, amount: goal.targetToday, detail: goal.kind });

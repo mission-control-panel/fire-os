@@ -86,6 +86,25 @@ describe('persisted portfolio validation and normalization', () => {
       esopDetails: initializeState().esopDetails,
     });
   });
+
+  it('round-trips todos and defaults them when absent', () => {
+    const todos = [{ id: 'todo-a', title: 'Renew', dueDate: '2026-02-01', done: false, createdAt: '2026-01-01T00:00:00Z' }];
+    expect(normalizePersistedState({ todos })?.todos).toEqual(todos);
+    expect(normalizePersistedState({})?.todos).toEqual([]);
+    expect(persistedPortfolioSchema.safeParse({ todos: [{ id: 'x', title: 'Bad date', dueDate: 'Feb', done: false, createdAt: '2026-01-01T00:00:00Z' }] }).success).toBe(false);
+  });
+
+  it('converts stray percent assumption fields from the early React profile port', () => {
+    const legacy = {
+      profile: {
+        name: 'Legacy', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000,
+        assumptionInflation: 5.5, assumptionReturn: 12,
+      },
+    };
+    const normalized = normalizePersistedState(legacy);
+    expect(normalized?.profile.assumptions).toEqual({ inflation: 0.055, expectedReturn: 0.12 });
+    expect(normalized?.profile).not.toHaveProperty('assumptionInflation');
+  });
 });
 
 describe('persisted market history cache', () => {

@@ -15,7 +15,7 @@ const FORBIDDEN_KEYS = new Set(['currentUser', '_lastSavedAt', '_syncMetadata'])
 const ASSISTANT_WRITABLE_KEYS = new Set([
   'profile', 'mf', 'fd', 'epf', 'sip', 'esop', 'bonds', 'otherHoldings', 'liabilities', 'demat',
   'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'todos',
 ]);
 const HOLDING_KEYS = [
   'mf',

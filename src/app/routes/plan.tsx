@@ -11,7 +11,7 @@ import { resolveAssumptions } from '../../types/portfolio';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { calculateFIAge } from '../../modules/calculators/scenario-modeler';
 import { usePortfolioSaved } from '../providers';
-import { Button, Card, CardTitle } from '../ui';
+import { Button, Card, CardTitle, FieldLabel, Input } from '../ui';
 
 const FILTERS: Array<{ id: string; label: string; kind?: ReminderKind | 'overdue' | 'due-soon' | 'upcoming' }> = [
   { id: 'all', label: 'All' },
@@ -21,6 +21,7 @@ const FILTERS: Array<{ id: string; label: string; kind?: ReminderKind | 'overdue
   { id: 'insurance', label: 'Insurance', kind: 'insurance' },
   { id: 'loan', label: 'Loans', kind: 'loan' },
   { id: 'fd', label: 'FD/RD', kind: 'fd' },
+  { id: 'tasks', label: 'My tasks', kind: 'todo' },
 ];
 
 export function PlanRoute() {
@@ -46,6 +47,35 @@ export function PlanRoute() {
   const toggleAction = (id: string, completed: boolean) => {
     if (completed) delete state.completedActions[id];
     else state.completedActions[id] = { completedAt: new Date().toISOString() };
+    persistPortfolioState(state, { sync: false });
+  };
+
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskDueDate, setTaskDueDate] = useState('');
+  const [taskNote, setTaskNote] = useState('');
+  const todos = [...(state.todos ?? [])].sort((a, b) =>
+    Number(a.done) - Number(b.done) || (a.dueDate ?? '9999-12-31').localeCompare(b.dueDate ?? '9999-12-31') || a.createdAt.localeCompare(b.createdAt));
+
+  const addTask = () => {
+    const title = taskTitle.trim();
+    if (!title || (state.todos?.length ?? 0) >= 100) return;
+    state.todos = [...(state.todos ?? []), {
+      id: `todo-${Date.now().toString(36)}`, title,
+      ...(taskDueDate ? { dueDate: taskDueDate } : {}),
+      ...(taskNote.trim() ? { note: taskNote.trim() } : {}),
+      done: false, createdAt: new Date().toISOString(),
+    }];
+    setTaskTitle(''); setTaskDueDate(''); setTaskNote('');
+    persistPortfolioState(state, { sync: false });
+  };
+
+  const toggleTask = (id: string, done: boolean) => {
+    state.todos = (state.todos ?? []).map((todo) => (todo.id === id ? { ...todo, done } : todo));
+    persistPortfolioState(state, { sync: false });
+  };
+
+  const deleteTask = (id: string) => {
+    state.todos = (state.todos ?? []).filter((todo) => todo.id !== id);
     persistPortfolioState(state, { sync: false });
   };
 
@@ -81,6 +111,36 @@ export function PlanRoute() {
         ))}
       </Card>
       <Card className="flex flex-col gap-3">
+        <CardTitle>My tasks</CardTitle>
+        <div className="grid gap-3 sm:grid-cols-[1fr_12rem_1fr_auto] sm:items-end">
+          <div className="flex flex-col gap-1">
+            <FieldLabel htmlFor="task-title">Task</FieldLabel>
+            <Input id="task-title" placeholder="e.g. Renew health insurance" value={taskTitle} onChange={(e) => setTaskTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addTask(); }} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <FieldLabel htmlFor="task-due-date">Due date (optional)</FieldLabel>
+            <Input id="task-due-date" type="date" value={taskDueDate} onChange={(e) => setTaskDueDate(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-1">
+            <FieldLabel htmlFor="task-note">Note (optional)</FieldLabel>
+            <Input id="task-note" placeholder="Anything to remember" value={taskNote} onChange={(e) => setTaskNote(e.target.value)} />
+          </div>
+          <Button variant="primary" onClick={addTask} disabled={!taskTitle.trim()}>Add task</Button>
+        </div>
+        <p className="text-xs text-(--color-muted-foreground)">Tasks with a due date also appear under Reminders below (and in browser notifications when enabled). The Assistant can add, complete, or delete tasks when you ask it.</p>
+        {todos.length === 0 ? (
+          <p className="text-sm text-(--color-muted-foreground)">No tasks yet.</p>
+        ) : todos.map((todo) => (
+          <div key={todo.id} className="flex items-center gap-3 text-sm">
+            <input type="checkbox" checked={todo.done} aria-label={`Mark "${todo.title}" ${todo.done ? 'not done' : 'done'}`} onChange={(e) => toggleTask(todo.id, e.target.checked)} />
+            <span className={todo.done ? 'line-through opacity-60' : ''}>{todo.title}</span>
+            {todo.dueDate && <span className="text-(--color-muted-foreground)">{todo.dueDate}</span>}
+            {todo.note && <span className="text-(--color-muted-foreground)">{todo.note}</span>}
+            <Button size="sm" variant="danger" className="ml-auto" onClick={() => deleteTask(todo.id)}>Delete</Button>
+          </div>
+        ))}
+      </Card>
+      <Card className="flex flex-col gap-3">
         <CardTitle>Reminders</CardTitle>
         <div className="flex flex-wrap gap-2">
           {FILTERS.map((f) => (
@@ -99,7 +159,7 @@ export function PlanRoute() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-2">
           <CardTitle>FI Projection</CardTitle>
-          <p className="text-sm"><span className="text-(--color-muted-foreground)">Target </span><strong>{formatCurrency(fiTarget, 0)}</strong></p>
+          <p className="text-sm"><span className="text-(--color-muted-foreground)">Target </span><strong className="tabular-nums">{formatCurrency(fiTarget, 0)}</strong></p>
           <p className="text-sm text-(--color-muted-foreground)">
             {fi.unreachable || fi.monthsToFI === null || fi.fiAge === null
               ? 'FI goal not reached within ~83 years at these assumptions — raise your SIP or expected return.'
@@ -116,7 +176,7 @@ export function PlanRoute() {
           return (
             <Card key={goal.id} className="flex flex-col gap-2">
               <CardTitle>{goal.name}</CardTitle>
-              <p className="text-sm"><span className="text-(--color-muted-foreground)">Target </span><strong>{formatCurrency(goal.targetToday, 0)}</strong> · {pct.toFixed(0)}%</p>
+              <p className="text-sm"><span className="text-(--color-muted-foreground)">Target </span><strong className="tabular-nums">{formatCurrency(goal.targetToday, 0)}</strong> · {pct.toFixed(0)}%</p>
               <div role="progressbar" aria-label={`${goal.name} progress`} aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} className="h-2 w-full overflow-hidden rounded-full bg-(--color-muted)">
                 <div className="h-full rounded-full bg-(--color-accent)" style={{ width: `${pct}%` }} />
               </div>

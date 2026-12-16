@@ -160,7 +160,14 @@ recursive leaf-level diff. Arrays are shown as section replacements.
 
 If write consent is disabled, the proposal is not applied and the UI asks the
 user to enable writes. With consent, the user sees before/after fields and
-chooses Confirm or Reject. `classifyProposal()` requires reauthentication for
+chooses Confirm or Reject. Task management rides this same flow: `todos` is
+assistant-writable on both sides (client `ASSISTANT_WRITABLE_KEYS` and the
+Worker `shared/assistant-policy.js` allowlists), open tasks (id/title/due
+date only — notes never leave the device) are included in the sanitized
+context as `tasks`, and the `todos_list` read tool reports open/overdue
+counts. The model returns the full replacement list: preserve existing ids,
+`done:true` completes, omission deletes; the client still shows the diff and
+applies only after confirmation. `classifyProposal()` requires reauthentication for
 removed holding entries, numeric deltas ≥₹1,000,000, and list reductions of at
 least 10. Google users reauthenticate by popup; password users re-enter the
 password; guests must type `CONFIRM`. Unsupported provider types have no

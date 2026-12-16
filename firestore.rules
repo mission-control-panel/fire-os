@@ -199,7 +199,7 @@ function validWatchdogRules(value) {
           'nav', 'niftyHigh', 'niftyData', 'currencyRates', 'eurInr', 'eurInrData',
           'alphaTrackerData', 'goals', 'fundBuckets', 'watchdogRules', 'swpSchedule', 'taxCalendar',
           'expenses', 'transactionLedger', 'netWorthHistory', 'completedActions', 'achievedMilestones',
-          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+          'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports', 'todos',
           'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories'
         ])
         && (!('profile' in data) || validProfile(data.profile))
@@ -222,9 +222,10 @@ function validWatchdogRules(value) {
         && (!('achievedMilestones' in data) || isBoundedList(data.achievedMilestones, 500))
         && (!('insurance' in data) || data.insurance is map)
         && (!('transactionLedger' in data) || validTransactionLedger(data.transactionLedger))
-        // casImports: key allowlisted above; item validation lives in the client
-        // persisted schema (max 20, strict fields). Rules budget is exhausted by
-        // the full-envelope test, so no per-item rules check here.
+        && (!('todos' in data) || isBoundedList(data.todos, 100))
+        // casImports/todos item fields: validated by the client persisted
+        // schema (strict fields). Rules budget is exhausted by the
+        // full-envelope test, so no per-item rules check here.
         && (!('esopDetails' in data) || validEsopDetails(data.esopDetails));
     }
 

@@ -88,6 +88,17 @@ export interface Goal {
   riskBucket: GoalRiskBucket;
 }
 
+/** A user task with an optional due date; due open tasks feed the Reminders hub. */
+export interface TodoItem {
+  id: string;
+  title: string;
+  /** Due date in `YYYY-MM-DD` format; absent means no reminder date. */
+  dueDate?: string;
+  note?: string;
+  done: boolean;
+  createdAt: string;
+}
+
 /** What kind of milestone a liquidation rule reacts to. */
 export type LiquidationRuleKind = 'marriage' | 'childBirth' | 'jobChange' | 'goal' | 'holdingPeriod' | 'custom';
 
@@ -321,6 +332,9 @@ export interface FireOSState {
   };
   /** Bounded CAS import history (metadata only; newest first). */
   casImports: CasImportRecord[];
+
+  // User tasks (Plan > My tasks); Assistant-manageable via proposals
+  todos: TodoItem[];
 }
 
 /**
@@ -386,7 +400,7 @@ export const PERSISTED_STATE_KEYS = [
   'goals',
   'fundBuckets',
   'watchdogRules', 'swpSchedule', 'taxCalendar', 'expenses', 'transactionLedger', 'netWorthHistory',
-  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports',
+  'completedActions', 'achievedMilestones', 'insurance', 'esopDetails', 'liquidationRules', 'assistant', 'casImports', 'todos',
   'rd', 'gold', 'govSchemes', 'retirementAccounts', 'realty', 'budgets', 'expenseCategories',
 ] as const;
 
@@ -519,6 +533,14 @@ const goalSchema = z.strictObject({
   priority: finiteNumberSchema,
   riskBucket: z.enum(['low', 'medium', 'high']),
 });
+const todoSchema = z.strictObject({
+  id: z.string().min(1).max(64),
+  title: z.string().min(1).refine((title) => title.trim().length > 0 && title.length <= 200),
+  dueDate: exactOptional(dateOnlySchema),
+  note: exactOptional(z.string().max(500)),
+  done: z.boolean(),
+  createdAt: timestampSchema,
+});
 const liquidationRuleSchema = z.strictObject({
   id: z.string().min(1).max(64),
   kind: z.enum(['marriage', 'childBirth', 'jobChange', 'goal', 'holdingPeriod', 'custom']),
@@ -647,6 +669,7 @@ const persistedPortfolioShape = {
     added: z.number().int().min(0), updated: z.number().int().min(0), untouched: z.number().int().min(0),
     status: z.literal('COMPLETED'),
   })).max(MAX_CAS_IMPORTS)),
+  todos: exactOptional(z.array(todoSchema).max(100)),
 };
 
 /** Exact allowlisted persisted shape; omitted sections remain valid for legacy data. */
@@ -836,13 +859,40 @@ export function initializeState(): FireOSState {
     // Assistant preferences (opt-in; off by default)
     assistant: { sendExactFigures: false },
     casImports: [],
+    todos: [],
   };
   return defineMarketHistory(state, {});
 }
 
+/**
+ * Convert stray percent fields written by an early React Profile port
+ * (`profile.assumptionInflation` etc.) into the canonical fraction assumptions,
+ * so such payloads pass the strict profile schema instead of being rejected.
+ */
+function convertLegacyAssumptionFields(value: unknown): unknown {
+  if (!isRecord(value) || !isRecord(value.profile)) return value;
+  const profile = value.profile as Record<string, unknown>;
+  const map: Record<string, string> = {
+    assumptionReturn: 'expectedReturn', assumptionInflation: 'inflation',
+    assumptionWithdrawal: 'withdrawalRate', assumptionStepUp: 'sipStepUp',
+  };
+  const assumptions: Record<string, unknown> = isRecord(profile.assumptions) ? { ...profile.assumptions } : {};
+  let changed = false;
+  for (const [stray, canonical] of Object.entries(map)) {
+    const raw = profile[stray];
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      if (assumptions[canonical] === undefined) assumptions[canonical] = raw / 100;
+      delete profile[stray];
+      changed = true;
+    }
+  }
+  if (!changed) return value;
+  return { ...value, profile: { ...profile, assumptions } };
+}
+
 /** Fill omitted top-level persisted sections with current application defaults. */
 export function normalizePersistedState(value: unknown): FireOSState | null {
-  const payload = dropMalformedMarketHistory(migratePersistedData(value));
+  const payload = convertLegacyAssumptionFields(dropMalformedMarketHistory(migratePersistedData(value)));
   if (!isPersistedPortfolioData(payload)) return null;
 
   const defaults = initializeState();
@@ -992,6 +1042,8 @@ export function mergeState(existing: FireOSState, incoming: Partial<FireOSState>
       ),
     }),
     ...(incoming.assistant && { assistant: { ...existing.assistant, ...incoming.assistant } }),
+    // Tasks: incoming list replaces wholesale so deletions are not resurrected by a union merge.
+    ...(incoming.todos && { todos: incoming.todos }),
     // CAS import history: union by id (incoming wins), newest first, bounded.
     ...(incoming.casImports && {
       casImports: Array.from(new Map([...existing.casImports, ...incoming.casImports].map((r) => [r.id, r])).values())
