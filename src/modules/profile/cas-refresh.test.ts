@@ -23,6 +23,7 @@ function detailedItems(): PDFTextItem[] {
 
 const result: CASParseResult = {
   asOnDate: '2026-09-30',
+  kind: 'SUMMARY',
   investor: { name: 'T', pan: '', email: '', mobile: '' },
   holdings: [{
     type: 'soa', identifier: '1', schemeName: 'Parag Parikh Flexi Cap', schemeCode: '', investedValue: 500000,

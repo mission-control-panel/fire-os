@@ -52,6 +52,7 @@ describe('CAS import merge', () => {
     };
     const result: CASParseResult = {
       asOnDate: '2026-09-30',
+      kind: 'SUMMARY',
       investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
       holdings: [holding],
     };
@@ -76,6 +77,7 @@ describe('CAS import merge', () => {
     const state = makeState();
     const result: CASParseResult = {
       asOnDate: '2026-09-30',
+      kind: 'SUMMARY',
       investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
       holdings: [
         {
@@ -109,6 +111,7 @@ describe('CAS import merge', () => {
     state.sip.sip1.schemeCode = '';
     const result: CASParseResult = {
       asOnDate: '2026-09-30',
+      kind: 'SUMMARY',
       investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
       holdings: [
         {
@@ -141,6 +144,7 @@ describe('CAS import merge', () => {
     };
     const result: CASParseResult = {
       asOnDate: '2026-09-30',
+      kind: 'SUMMARY',
       investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
       holdings: [],
     };
@@ -153,6 +157,7 @@ describe('CAS import merge', () => {
     const state = makeState();
     const result: CASParseResult = {
       asOnDate: '2026-09-30',
+      kind: 'SUMMARY',
       investor: { name: 'Test', pan: 'ABCDE1234F', email: '', mobile: '' },
       holdings: [
         {
