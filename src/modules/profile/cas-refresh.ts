@@ -11,8 +11,10 @@ import {
 } from '../../lib/transaction-ledger';
 import type { CasImportRecord, CasStatementKind } from '../../types/state';
 import { MAX_CAS_IMPORTS } from '../../types/state';
-import { parseAmount, parseDate, type PDFTextItem } from './pdf-parser';
+import { detectCasKind, parseAmount, parseDate, rowText, TX_KEYWORD, type PDFTextItem } from './pdf-parser';
 import type { CASParseResult } from './pdf-parser';
+
+export { detectCasKind };
 
 export const PARSER_VERSION = 'cas-adapter-v1';
 
@@ -39,29 +41,6 @@ export async function sha256Hex(bytes: ArrayBuffer): Promise<string | undefined>
     const digest = await crypto.subtle.digest('SHA-256', bytes);
     return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
   } catch { return undefined; }
-}
-
-const TX_KEYWORD = /(purchase|sale|redemption|dividend|switch[\s-]?(in|out)|sip|instalment|exit load|stamp duty)/i;
-
-function rowText(items: PDFTextItem[]): { page: number; y: number; text: string }[] {
-  const rows = new Map<string, { page: number; y: number; items: PDFTextItem[] }>();
-  for (const item of items) {
-    if (!item.str.trim()) continue;
-    const key = `${item.page}:${Math.round(item.y / 2)}`;
-    const row = rows.get(key) ?? { page: item.page, y: item.y, items: [] };
-    row.items.push(item); rows.set(key, row);
-  }
-  return [...rows.values()]
-    .sort((a, b) => a.page - b.page || b.y - a.y)
-    .map((r) => ({ page: r.page, y: r.y, text: r.items.sort((a, b) => a.x - b.x).map((i) => i.str.trim()).join(' ') }));
-}
-
-export function detectCasKind(items: PDFTextItem[]): CasStatementKind {
-  const text = rowText(items).map((r) => r.text).join('\n');
-  const hasTxSection = /transaction/i.test(text) && TX_KEYWORD.test(text);
-  const hasHoldings = /folio\s*no|client\s*id/i.test(text);
-  if (hasTxSection) return 'DETAILED';
-  return hasHoldings ? 'SUMMARY' : 'UNKNOWN';
 }
 
 export interface NormalizedCasTransaction {

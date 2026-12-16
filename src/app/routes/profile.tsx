@@ -358,10 +358,11 @@ export function ProfileRoute() {
       Object.assign(state.demat, plan.demat);
       const added = plan.added.length;
       const updated = plan.updated.length;
+      const kind = pdfPreview?.kind ?? 'UNKNOWN';
       const record = buildCasImportRecord({
         id: `cas-${Date.now()}`,
         source: 'MANUAL',
-        kind: (pdfPreview as any).kind || 'statement',
+        kind,
         result: pdfPreview,
         fileSize: 0,
         transactionCount: 0,

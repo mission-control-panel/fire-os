@@ -1,3 +1,7 @@
+import type { CasStatementKind } from '../../types/state';
+
+export type { CasStatementKind };
+
 export interface PDFTextItem {
   str: string;
   x: number;
@@ -23,6 +27,61 @@ export interface CASParseResult {
   asOnDate: string;     // YYYY-MM-DD
   investor: { name: string; pan: string; email: string; mobile: string };
   holdings: CASHolding[];
+  kind: CasStatementKind; // SUMMARY | DETAILED | UNKNOWN; set by detectCasKind
+}
+
+/**
+ * Minimal structural surface of the globally-loaded PDF.js UMD build
+ * (`/pdfjs/pdf.min.js` sets `window.pdfjsLib`). Only the members the CAS
+ * parser actually touches are described here, so the dynamic global can be
+ * consumed without an `any` cast. Declared globally via `src/types/window.d.ts`.
+ */
+export interface PdfJsTextContentItem {
+  str?: string;
+  transform?: number[];
+}
+export interface PdfJsTextContent {
+  items: PdfJsTextContentItem[];
+}
+export interface PdfJsPage {
+  getTextContent(): Promise<PdfJsTextContent>;
+}
+export interface PdfJsDocument {
+  numPages: number;
+  getPage(p: number): Promise<PdfJsPage>;
+}
+export interface PdfJsLib {
+  getDocument(options: { data: ArrayBuffer; password?: string }): {
+    promise: Promise<PdfJsDocument>;
+  };
+  GlobalWorkerOptions: { workerSrc: string };
+}
+
+export const TX_KEYWORD = /(purchase|sale|redemption|dividend|switch[\s-]?(in|out)|sip|instalment|exit load|stamp duty)/i;
+
+export function rowText(items: PDFTextItem[]): { page: number; y: number; text: string }[] {
+  const rows = new Map<string, { page: number; y: number; items: PDFTextItem[] }>();
+  for (const item of items) {
+    if (!item.str.trim()) continue;
+    const key = `${item.page}:${Math.round(item.y / 2)}`;
+    const row = rows.get(key) ?? { page: item.page, y: item.y, items: [] };
+    row.items.push(item); rows.set(key, row);
+  }
+  return [...rows.values()]
+    .sort((a, b) => a.page - b.page || b.y - a.y)
+    .map((r) => ({ page: r.page, y: r.y, text: r.items.sort((a, b) => a.x - b.x).map((i) => i.str.trim()).join(' ') }));
+}
+
+/**
+ * Classify a CAS statement as DETAILED (transaction history present),
+ * SUMMARY (holdings only) or UNKNOWN (neither recognised).
+ */
+export function detectCasKind(items: PDFTextItem[]): CasStatementKind {
+  const text = rowText(items).map((r) => r.text).join('\n');
+  const hasTxSection = /transaction/i.test(text) && TX_KEYWORD.test(text);
+  const hasHoldings = /folio\s*no|client\s*id/i.test(text);
+  if (hasTxSection) return 'DETAILED';
+  return hasHoldings ? 'SUMMARY' : 'UNKNOWN';
 }
 
 export function parseAmount(str: string): number {
@@ -149,8 +208,12 @@ export class CasPasswordRequiredError extends Error {
   constructor() { super('This CAS PDF is password-protected.'); this.name = 'CasPasswordRequiredError'; }
 }
 
-async function extractItems(arrayBuffer: ArrayBuffer, pdfjsLib: any, password?: string): Promise<PDFTextItem[]> {
-  let pdf;
+async function extractItems(
+  arrayBuffer: ArrayBuffer,
+  pdfjsLib: PdfJsLib,
+  password?: string
+): Promise<PDFTextItem[]> {
+  let pdf: PdfJsDocument;
   try {
     pdf = await pdfjsLib.getDocument(password ? { data: arrayBuffer, password } : { data: arrayBuffer }).promise;
   } catch (err: any) {
@@ -162,7 +225,7 @@ async function extractItems(arrayBuffer: ArrayBuffer, pdfjsLib: any, password?: 
     try {
       const page = await pdf.getPage(p);
       const content = await page.getTextContent();
-      for (const item of content.items as any[]) {
+      for (const item of content.items) {
         if (item.str?.trim() && item.transform && item.transform.length >= 6) {
           items.push({ str: item.str, x: item.transform[4], y: item.transform[5], page: p });
         }
@@ -256,7 +319,7 @@ function parseCASStructured(items: PDFTextItem[]): CASParseResult {
   });
   filteredHoldings = Array.from(dedupMap.values());
 
-  return { asOnDate, investor: { pan, name, email, mobile }, holdings: filteredHoldings };
+  return { asOnDate, investor: { pan, name, email, mobile }, holdings: filteredHoldings, kind: detectCasKind(items) };
 }
 
 /** Pure summary-CAS parse over already-extracted positioned text (testable, browser-free). */
@@ -273,22 +336,26 @@ export async function extractCASItems(file: File, password?: string): Promise<{ 
         const arrayBuffer = e.target?.result as ArrayBuffer;
         if (!arrayBuffer) { reject(new Error('Invalid file')); return; }
         const run = async () => {
-          const items = await extractItems(arrayBuffer, (window as any).pdfjsLib, password);
-          resolve({ items, arrayBuffer });
-        };
-        if (!(window as any).pdfjsLib) {
+          const lib = window.pdfjsLib;
+          if (lib) {
+            const items = await extractItems(arrayBuffer, lib, password);
+            resolve({ items, arrayBuffer });
+            return;
+          }
           const script = document.createElement('script');
           script.src = '/pdfjs/pdf.min.js';
           script.onload = () => {
-            (window as any).pdfjsLib.GlobalWorkerOptions.workerSrc =
-              '/pdfjs/pdf.worker.min.js';
-            run().catch(reject);
+            const loaded = window.pdfjsLib;
+            if (!loaded) { reject(new Error('PDF.js failed to initialize')); return; }
+            loaded.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js';
+            extractItems(arrayBuffer, loaded, password)
+              .then((items) => resolve({ items, arrayBuffer }))
+              .catch(reject);
           };
           script.onerror = () => reject(new Error('Failed to load PDF.js'));
           document.head.appendChild(script);
-        } else {
-          run().catch(reject);
-        }
+        };
+        await run();
       } catch (err) {
         reject(err instanceof Error ? err : new Error('PDF parsing failed'));
       }

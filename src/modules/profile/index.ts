@@ -21,6 +21,7 @@ import { parsePortfolioBackup, restorePortfolioBackup } from './backup-import';
 import { applyPortfolioCsvImport, parsePortfolioCsv, type CsvImportMode, type CsvImportPreview } from './csv-import';
 import { buildImportSummary, captureStateSnapshot, showImportSummary } from './import-summary';
 import { planCasImport } from './cas-import';
+import { clearCasPending, getCasPending, setCasPending } from './cas-pending';
 import { buildAiProfileExport } from '../../lib/assistant/ai-export';
 import { valueGold } from '../gold/gold-engine';
 import { realtyCagr } from '../gold/gold-engine';
@@ -1573,12 +1574,10 @@ async function handlePDFImport(event: Event) {
         html += `<p class="form-hint">Updated: ${plan.updated.map(s => s).join(', ')}</p>`;
       }
       preview.innerHTML = html;
-      (window as any)._pendingCASImport = result;
-      (window as any)._pendingCASPlan = plan;
-      (window as any)._pendingCASMeta = {
-        kind, fileSha256, fileSize: file.size, source: 'MANUAL' as const,
+      setCasPending(result, plan, {
+        kind, fileSha256, fileSize: file.size, source: 'MANUAL',
         reconciliation, ledgerTransactions,
-      };
+      });
       const confirmBtn = document.getElementById('pdf-confirm-btn') as HTMLButtonElement | null;
       if (confirmBtn) confirmBtn.disabled = reconciliation.stale;
       modal.style.display = 'flex';
@@ -1593,12 +1592,10 @@ async function handlePDFImport(event: Event) {
  * Confirm PDF import and update state
  */
 async function confirmPDFImport() {
-  const result: CASParseResult | null = (window as any)._pendingCASImport;
-  const plan = (window as any)._pendingCASPlan;
+  const { result, plan, meta } = getCasPending();
   if (!result || !plan) return;
 
   const before = captureStateSnapshot(D);
-  const meta = (window as any)._pendingCASMeta;
   if (meta?.reconciliation?.stale) {
     activeContext.ports.ui.showToast('Import blocked: this statement is older than the last imported CAS.');
     return;
@@ -1629,9 +1626,7 @@ async function confirmPDFImport() {
   if (container) renderProfile(container);
   showImportSummary(summary);
   activeContext.ports.ui.showToast('CAS imported', 4000, 'info');
-  (window as any)._pendingCASImport = null;
-  (window as any)._pendingCASPlan = null;
-  (window as any)._pendingCASMeta = null;
+  clearCasPending();
 }
 
 /**
@@ -1640,9 +1635,7 @@ async function confirmPDFImport() {
 function cancelPDFImport() {
   const modal = document.getElementById('pdf-confirmation');
   if (modal) modal.style.display = 'none';
-  (window as any)._pendingCASImport = null;
-  (window as any)._pendingCASPlan = null;
-  (window as any)._pendingCASMeta = null;
+  clearCasPending();
 }
 
 
