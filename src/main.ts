@@ -31,8 +31,7 @@ import { renderAuthScreen, hideAuthScreen, showAuthScreen, initAuthModule } from
 // Import UI module
 import { initUIModule } from './modules/ui';
 
-// Import profile module
-import { initProfileModule, renderProfile } from './modules/profile';
+// Profile module migrated to React route (src/app/routes/profile.tsx)
 
 // Import API module
 import { initAPIModule } from './modules/api';
@@ -43,9 +42,8 @@ import { monitorNiftyLevel } from './modules/api/nifty-monitor';
 // Static imports for tab modules and other deferred modules to prevent dynamic import warnings
 import { fetchSIPNAVs, updateCrashAlert } from './modules/dashboard';
 import { initCalculatorsModule, renderCalculators } from './modules/calculators';
-import { initInsuranceModule, renderInsurance } from './modules/insurance';
-import { initPlanModule, renderPlan } from './modules/plan';
-import { initEsopModule, renderEsop } from './modules/esop';
+// Insurance/Plan/ESOP modules migrated to React routes; their legacy
+// implementations are no longer mounted (see registry entries below).
 import { initAssistantModule, renderAssistant } from './modules/assistant';
 import { executeMonthlyWithdrawal } from './modules/calculators/swp-scheduler';
 import { fetchNAV } from './modules/api';
@@ -96,7 +94,7 @@ const sessionController = new AuthSessionController({
   savePortfolio,
   hideAuthScreen,
   showAuthScreen,
-  renderProfile,
+  renderProfile: () => {},
   fetchSIPNAVs: async () => fetchSIPNAVs(),
   checkDailyTasks,
   monitorNiftyLevel,
@@ -104,17 +102,13 @@ const sessionController = new AuthSessionController({
 });
 const initializedFeatures = new Set<string>();
 
+// Profile migrated to React route (src/app/routes/profile.tsx)
 featureRegistry.register({
   id: 'profile',
   label: 'Profile',
-  mount(container, context) {
-    if (!initializedFeatures.has('profile')) {
-      initProfileModule(container.id, context);
-      initializedFeatures.add('profile');
-      return;
-    }
-    renderProfile(container, context);
-  },
+  // Migrated: React owns the route content; registry entry keeps the id resolving
+  // for e2e tests that assert on `#profile` container.
+  mount() {},
 });
 featureRegistry.register({
   id: 'dashboard',
@@ -138,37 +132,19 @@ featureRegistry.register({
 featureRegistry.register({
   id: 'insurance',
   label: 'Insurance',
-  mount(container, context) {
-    if (!initializedFeatures.has('insurance')) {
-      initInsuranceModule(container.id, context);
-      initializedFeatures.add('insurance');
-      return;
-    }
-    renderInsurance(container, context);
-  },
+  // Migrated: React owns the route content; empty mount prevents the legacy
+  // activator from wiping the React section's DOM.
+  mount() {},
 });
 featureRegistry.register({
   id: 'plan',
   label: 'Plan',
-  mount(container, context) {
-    if (!initializedFeatures.has('plan')) {
-      initPlanModule(container.id, context);
-      initializedFeatures.add('plan');
-    }
-    renderPlan(context);
-  },
+  mount() {},
 });
 featureRegistry.register({
   id: 'esop',
   label: 'ESOP Tools',
-  mount(container, context) {
-    if (!initializedFeatures.has('esop')) {
-      initEsopModule(container.id, context);
-      initializedFeatures.add('esop');
-      return;
-    }
-    renderEsop(container, context);
-  },
+  mount() {},
 });
 
 featureRegistry.register({
@@ -228,16 +204,6 @@ function initApp() {
       handleError(e, 'UI module initialization failed');
     }
 
-    // Initialize profile module with error handling
-    const profileEl = document.getElementById('profile');
-    if (profileEl) {
-      void featureRegistry.mount('profile', profileEl).catch((e) => {
-        console.error('Failed to initialize Profile module:', e);
-        handleError(e, 'Profile module initialization failed');
-        profileEl.innerHTML = '<p style="padding: 20px; color: #d32f2f;">Error loading Profile module. Please reload.</p>';
-      });
-    }
-
     sessionController.start();
     setupTabNavigation(featureRegistry, sessionController);
     setupBackgroundNAVRefresh();
@@ -281,12 +247,11 @@ function renderApp() {
 
     <div id="auth-screen"></div>
 
-    <!-- React owns migrated routes such as Dashboard and Goals. The remaining
+    <!-- React owns migrated routes such as Dashboard, Profile, Goals. The remaining
          legacy modules still need stable containers while the migration bridge
          activates them inside the React shell. Keep migrated ids out of this
          collection so React and the legacy DOM never duplicate an id. -->
     <div id="legacy-tabs" class="tabs-container">
-      <div id="profile" class="tab active"></div>
       <div id="calculators" class="tab"></div>
       <div id="assistant" class="tab"></div>
     </div>

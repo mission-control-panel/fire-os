@@ -1,4 +1,4 @@
-import { Card, cn } from '../../ui';
+import { Card, Table, TableBody, TableCell, TableRow } from '../../ui';
 import { formatCurrency, formatPercentage } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
@@ -13,85 +13,83 @@ const TONE_CLASS = {
   neutral: 'text-(--color-foreground)',
 } as const;
 
-function KpiCard({
-  label,
-  value,
-  detail,
-  tone = 'neutral',
-  className,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  tone?: keyof typeof TONE_CLASS;
-  className?: string;
-}) {
-  return (
-    <div className={cn('flex flex-col gap-1.5 px-5 py-4', className)}>
-      <p className="text-[11px] font-semibold tracking-[0.12em] text-(--color-muted-foreground) uppercase">
-        {label}
-      </p>
-      <p className={cn('text-[22px] leading-tight font-bold tracking-tight tabular-nums', TONE_CLASS[tone])}>
-        {value}
-      </p>
-      <p className="text-xs leading-relaxed text-(--color-muted-foreground)">{detail}</p>
-    </div>
-  );
+function toneFor(value: number | null): keyof typeof TONE_CLASS {
+  if (value === null) return 'neutral';
+  return value >= 0 ? 'positive' : 'negative';
 }
 
-/** Net worth, SIP P&L, FI progress and market drawdown, computed from state. */
+/** Dense single-line KPI band: one row per metric, tabular figures, hairline
+ *  dividers. Replaces the hero-metric card grid. */
 export function KpiRow({ state }: { state: FireOSState }) {
   const nw = totalNetWorth(state);
   const sip = sipStatus(state);
   const fi = fiProgress(state);
   const nifty = floatIndicator(state);
 
+  const rows = [
+    {
+      label: 'Total Net Worth',
+      value: formatCurrency(nw.netWorth, 0),
+      detail: nw.valuation.hasUnknownValues
+        ? `${nw.valuation.coveragePercent.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
+        : `Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`,
+      tone: 'neutral' as const,
+    },
+    {
+      label: 'SIP P&L',
+      value: sip.totalPL === null ? 'Unknown' : formatCurrency(sip.totalPL, 0),
+      detail: sip.valuation.hasUnknownValues
+        ? `${sip.valuation.coveragePercent.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
+        : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`,
+      tone: toneFor(sip.totalPL),
+    },
+    {
+      label: 'SIP XIRR',
+      value: sip.totalXIRR === null ? 'Unavailable' : formatPercentage(sip.totalXIRR, 1),
+      detail: sip.totalXIRRProvenance === 'actual-ledger'
+        ? 'Actual ledger flows'
+        : sip.totalXIRRProvenance === 'estimated-sip'
+          ? 'Estimated from SIP schedule'
+          : 'Insufficient current, linked data',
+      tone: toneFor(sip.totalXIRR),
+    },
+    {
+      label: 'FI Progress',
+      value: `${fi.progressPercent.toFixed(0)}%`,
+      detail: fi.targetSet
+        ? (fi.fiTarget ?? 0) > 0
+          ? fi.yearsRemaining === null
+            ? 'Years remaining: not yet achieved'
+            : 'Financial independence achieved'
+          : 'FI target set to ₹0'
+        : 'No FI target set',
+      tone: 'neutral' as const,
+    },
+    {
+      label: 'Market Drawdown',
+      value: `${nifty.drawdownPercent.toFixed(0)}%`,
+      detail: 'From 52-week high',
+      tone: 'neutral' as const,
+    },
+  ];
+
   return (
-    <Card className="grid grid-cols-1 divide-y divide-(--color-border) p-0 sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-6 xl:divide-x">
-      <KpiCard
-        className="sm:col-span-2 xl:col-span-2"
-        label="Total Net Worth"
-        value={formatCurrency(nw.netWorth, 0)}
-        detail={nw.valuation.hasUnknownValues
-          ? `${nw.valuation.coveragePercent.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
-          : `Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`}
-      />
-      <KpiCard
-        label="SIP P&L"
-        value={sip.totalPL === null ? 'Unknown' : formatCurrency(sip.totalPL, 0)}
-        detail={sip.valuation.hasUnknownValues
-          ? `${sip.valuation.coveragePercent.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
-          : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`}
-        tone={sip.totalPL === null ? 'neutral' : sip.totalPL >= 0 ? 'positive' : 'negative'}
-      />
-      <KpiCard
-        label="SIP XIRR"
-        value={sip.totalXIRR === null ? 'Unavailable' : formatPercentage(sip.totalXIRR, 1)}
-        detail={sip.totalXIRRProvenance === 'actual-ledger'
-          ? 'Actual ledger flows'
-          : sip.totalXIRRProvenance === 'estimated-sip'
-            ? 'Estimated from SIP schedule'
-            : 'Insufficient current, linked data'}
-        tone={sip.totalXIRR === null ? 'neutral' : sip.totalXIRR >= 0 ? 'positive' : 'negative'}
-      />
-<KpiCard
-  label="FI Progress"
-  value={`${fi.progressPercent.toFixed(0)}%`}
-  detail={
-    fi.targetSet
-      ? (fi.fiTarget ?? 0) > 0
-        ? fi.yearsRemaining === null
-          ? 'Years remaining: not yet achieved'
-          : 'Financial independence achieved'
-        : 'FI target set to ₹0'
-      : 'No FI target set'
-      }
-      />
-      <KpiCard
-        label="Market Drawdown"
-        value={`${nifty.drawdownPercent.toFixed(0)}%`}
-        detail="From 52-week high"
-      />
+    <Card className="p-0">
+      <Table>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.label} className="group">
+              <TableCell className="px-5 py-3 text-[11px] font-semibold tracking-[0.12em] text-(--color-muted-foreground) uppercase">
+                {row.label}
+              </TableCell>
+              <TableCell className="px-5 py-3 text-[18px] font-bold tracking-tight tabular-nums">
+                <span className={TONE_CLASS[row.tone]}>{row.value}</span>
+              </TableCell>
+              <TableCell className="px-5 py-3 text-xs text-(--color-muted-foreground)">{row.detail}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </Card>
   );
 }
