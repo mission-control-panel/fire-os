@@ -11,3 +11,5 @@ vite.config.ts
 public/pdfjs/**
 worker/worker-configuration.d.ts
 .github/modernize/**
+.github/prompts/**
+.github/skills/**
