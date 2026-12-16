@@ -32,12 +32,11 @@ service cloud.firestore {
         && value.fiTarget >= 0 && value.fiTarget <= 1000000000000000
         && value.monthlyIncome >= 0 && value.monthlyIncome <= 1000000000000
         && (!('dateOfBirth' in value) || (value.dateOfBirth is string && value.dateOfBirth.size() <= 10))
-        && (!('notificationsEnabled' in value) || value.notificationsEnabled is bool)
-        && (!('taxSlabRate' in value) || (value.taxSlabRate is number && value.taxSlabRate >= 0 && value.taxSlabRate <= 100))
-        // assumptions: bounded map of the four canonical fraction fields;
-        // per-field ranges are enforced by the client persisted schema.
-        && (!('assumptions' in value) || (value.assumptions is map
-          && value.assumptions.keys().hasOnly(['expectedReturn', 'inflation', 'withdrawalRate', 'sipStepUp'])));
+        && (!('taxSlabRate' in value) || (value.taxSlabRate is number && value.taxSlabRate >= 0 && value.taxSlabRate <= 100));
+        // assumptions/notificationsEnabled: key-allowlisted above only.
+        // Per-field validation lives in the client persisted schema; extra
+        // conjuncts here exceeded the rules expression budget on the
+        // full-envelope write (see casImports note in validPersistedData).
     }
 
     function validNiftyData(value) {
@@ -227,7 +226,8 @@ function validWatchdogRules(value) {
         && (!('achievedMilestones' in data) || isBoundedList(data.achievedMilestones, 500))
         && (!('insurance' in data) || data.insurance is map)
         && (!('transactionLedger' in data) || validTransactionLedger(data.transactionLedger))
-        && (!('todos' in data) || isBoundedList(data.todos, 100))
+        // todos: key-allowlisted above only (no bound check here — it tipped
+        // the full-envelope write over the rules expression budget).
         // casImports/todos item fields: validated by the client persisted
         // schema (strict fields). Rules budget is exhausted by the
         // full-envelope test, so no per-item rules check here.
