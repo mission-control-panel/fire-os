@@ -240,7 +240,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
   // Scenario Lab (read-only)
   const labNum = (id: string) => parseFloat((document.getElementById(id) as HTMLInputElement | null)?.value ?? '');
   const labOut = (text: string) => { const el = document.getElementById('lab-result'); if (el) el.textContent = text; };
-  const unavailable = 'Unavailable: check assumptions (amounts â‰¥ 0, payment must beat monthly interest).';
+  const unavailable = 'Unavailable: check assumptions (amounts ≥ 0, payment must beat monthly interest).';
   document.getElementById('lab-inflation-btn')?.addEventListener('click', () => {
     const r = projectInflation(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-years'));
     labOut(r === null ? unavailable : `Inflation-adjusted value: ${formatCurrency(r)}`);
@@ -259,7 +259,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
   });
   document.getElementById('lab-salary-btn')?.addEventListener('click', () => {
     const r = salaryGrowth(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-years'));
-    labOut(r === null ? unavailable : `Salary path: ${r.map((v) => formatCurrency(v)).join(' â†’ ')}`);
+    labOut(r === null ? unavailable : `Salary path: ${r.map((v) => formatCurrency(v)).join(' → ')}`);
   });
   document.getElementById('lab-stress-btn')?.addEventListener('click', () => {
     const r = seededMarketStress(labNum('lab-amount'), labNum('lab-rate'), labNum('lab-volatility'), labNum('lab-years'), labNum('lab-seed'));
@@ -276,7 +276,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
     if (!liability || !out) return;
     const r = prepayImpact(liability, labNum('prepay-amount'));
     out.textContent = r.monthsWithoutPrepay === null
-      ? 'Unavailable: set the loan rate and EMI in Profile â†’ Liabilities first.'
+      ? 'Unavailable: set the loan rate and EMI in Profile → Liabilities first.'
       : `Without prepay: ${r.monthsWithoutPrepay} months, ${formatCurrency(r.interestWithoutPrepay ?? 0)} interest. With prepay: ${r.monthsWithPrepay} months, ${formatCurrency(r.interestWithPrepay ?? 0)} interest. Saved: ${formatCurrency(r.interestSaved ?? 0)} and ${r.monthsSaved} months.`;
   });
   document.getElementById('copy-scenario-a-btn')?.addEventListener('click', () => {
@@ -320,7 +320,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
     const triggerBtn = document.getElementById('trigger-swp-btn') as HTMLButtonElement;
     if (triggerBtn) {
       triggerBtn.disabled = true;
-      triggerBtn.textContent = 'â³ Executing...';
+      triggerBtn.textContent = '⏳ Executing...';
     }
     try {
       if (!D.swpSchedule || !D.swpSchedule.enabled) {
@@ -372,7 +372,7 @@ function attachCalculatorHandlers(context: FeatureContext) {
 
 async function refreshNiftyData(context: FeatureContext = activeContext) {
   try {
-    context.ports.ui.showToast('âŸ³ Fetching Nifty data...', 2000);
+    context.ports.ui.showToast('✳ Fetching Nifty data...', 2000);
 
     // Fetch fresh Nifty data from API
     const niftyData = await context.ports.marketData.fetchNifty();
@@ -566,7 +566,7 @@ function renderScenarioCompare(context: FeatureContext): string {
   return `
     <div class="calc-card">
       <h3>Scenario Comparison</h3>
-      <p class="calc-info">Compare two FI plans side by side. Outputs below are projections (estimates) based on the assumptions you enter â€” not guaranteed or actual returns.</p>
+      <p class="calc-info">Compare two FI plans side by side. Outputs below are projections (estimates) based on the assumptions you enter — not guaranteed or actual returns.</p>
 
       <div class="compare-grid">
         ${scenarioColumn('a', 'Balanced', 15, 10)}
@@ -677,7 +677,7 @@ function renderCompareResults(results: FIScenarioResult[], skipped: number) {
           'Assumptions used',
           results.map(
             (r) =>
-              `${r.assumptions.annualReturnPercent}% p.a. â€¢ ${r.assumptions.annualStepUpPercent}% step-up â€¢ ${formatCurrency(r.assumptions.monthlySip)}/mo SIP`,
+              `${r.assumptions.annualReturnPercent}% p.a. • ${r.assumptions.annualStepUpPercent}% step-up • ${formatCurrency(r.assumptions.monthlySip)}/mo SIP`,
           ),
         )}
       </tbody>
@@ -722,18 +722,18 @@ function renderScenarioLab(): string {
 
 function renderLoanPrepay(): string {
   const loans = Object.entries(D.liabilities ?? {}).filter(([, l]) => l.amount > 0);
-  const options = loans.map(([key, l]) => `<option value="${escapeHtml(key)}">${escapeHtml(l.name || key)} â€” ${formatCurrency(l.amount)}</option>`).join('');
+  const options = loans.map(([key, l]) => `<option value="${escapeHtml(key)}">${escapeHtml(l.name || key)} — ${formatCurrency(l.amount)}</option>`).join('');
   return `
     <div class="calc-card">
       <h3>Loan Prepayment</h3>
-      <p class="calc-info">Estimate months and interest saved by a one-time prepayment. Uses the loan's rate and EMI from Profile â†’ Liabilities; read-only.</p>
+      <p class="calc-info">Estimate months and interest saved by a one-time prepayment. Uses the loan's rate and EMI from Profile → Liabilities; read-only.</p>
       ${loans.length ? `
       <div class="compare-assumptions">
         <div class="calc-input-group"><label for="prepay-loan">Loan</label><select id="prepay-loan">${options}</select></div>
         ${labField('prepay-amount', 'Prepay amount (₹)', '100000')}
       </div>
       <button id="prepay-run-btn" class="btn btn-primary" type="button">Calculate prepayment impact</button>
-      <p id="prepay-result" class="calc-info" aria-live="polite">Pick a loan and run the calculation.</p>` : '<p class="calc-info">No loans recorded. Add one in Profile â†’ Liabilities with rate and EMI to use this calculator.</p>'}
+      <p id="prepay-result" class="calc-info" aria-live="polite">Pick a loan and run the calculation.</p>` : '<p class="calc-info">No loans recorded. Add one in Profile → Liabilities with rate and EMI to use this calculator.</p>'}
     </div>`;
 }
 
