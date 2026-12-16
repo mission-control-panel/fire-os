@@ -5,7 +5,7 @@
  * update live without the legacy imperative repaint. The stale-source list and
  * completeness come from state; the retry calls the shared `refreshStaleData`.
  */
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../ui';
 import { useStore } from '../../hooks/use-store';
