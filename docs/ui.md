@@ -194,6 +194,11 @@ value KPIs are computed independently of both series.
 
 Net worth rules: MF and SIP = units × matching cached NAV (MF requires explicit
 scheme code; SIP may use name matcher); FD, EPF, ESOP and bonds sum `amount`;
+SIP P&L and XIRR compute over the priced subset only — unpriced funds are
+excluded from numeric totals and labeled as partial coverage. Missing NAVs are
+not coerced into zero and are excluded from numeric totals; the dashboard shows
+priced coverage and provenance. Stale last-good values remain visible for a
+partial total.
 demat sums `currentValue`; custom holdings sum `amount`; liabilities are
 clamped nonnegative and subtracted. Composition percentages use gross assets
 (not net worth). SIP invested value uses explicit positive cost basis when
@@ -509,6 +514,15 @@ for all positive-unit SIPs, sequentially with 100ms spacing. Add SIP chooses
 first free slot through 50, even though rendered save loop only reads slots
 1–10; this is current source behavior and should be noted before expanding row
 limits.
+
+Scheme lookup: typing a fund name (4+ chars) into the `sip-name` input debounces
+400ms then calls MFAPI `searchSchemes(query)`; results populate a per-row
+`<datalist id="sip-schemes-{i}">` listing scheme codes against the full scheme
+name. Picking a suggestion fills the matching `sip-code` field (manual code
+entry still works), which is what makes that fund NAV-priceable. After save,
+any positive-unit SIPs still missing a scheme code surface a warning toast
+("NAV, P&L and XIRR stay unavailable until you add one"), so unpriced funds
+are labeled instead of silently zeroed.
 
 ### Custom assets, liabilities, ESOP quote rows
 
