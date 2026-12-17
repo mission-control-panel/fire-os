@@ -88,8 +88,15 @@ export function planCasImport(
   for (const h of result.holdings.filter((x) => x.type === 'soa')) {
     let matchedKey: string | undefined;
 
-    // Match by normalized name.
-    matchedKey = sipByName.get(normalizeName(h.schemeName));
+    // First try to match by schemeCode — this prevents duplicate SIPs
+    // when the normalized name differs slightly but the code is the same.
+    if (h.schemeCode) {
+      matchedKey = sipByCode.get(h.schemeCode);
+    }
+    // Fall back to normalized name matching.
+    if (!matchedKey) {
+      matchedKey = sipByName.get(normalizeName(h.schemeName));
+    }
 
     const startDate = h.navDate ? h.navDate.substring(0, 7) : localISOMonth();
 

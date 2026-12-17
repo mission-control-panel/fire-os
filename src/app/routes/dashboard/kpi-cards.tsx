@@ -3,7 +3,9 @@ import { formatCurrency, formatPercentage, localISODate } from '../../../lib/for
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
 import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
+import type { RetirementProjection } from '../../../modules/retirement/retirement-engine';
 import { portfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
+import type { LiquidityAnalysis } from '../../../modules/financial-safety/safety-engine';
 import type { FireOSState, Goal } from '../../../types/state';
 import { resolveAssumptions } from '../../../types/portfolio';
 
@@ -89,6 +91,32 @@ export function KpiRow({ state }: { state: FireOSState }) {
   );
 }
 
+/** Why a projection came back unavailable, keyed by the engine's reason. */
+function retirementUnavailableHint(projection: RetirementProjection, hasUnknownValues: boolean): string {
+  if (projection.reason === 'missing-expenses') return 'Set positive monthly expenses in Profile to project';
+  if (projection.reason === 'zero-target') return 'FI target is ₹0; set a positive target to project';
+  if (projection.reason === 'invalid-input') return 'Check age and assumption inputs';
+  return hasUnknownValues ? 'Refresh stale or missing valuations' : 'Set positive monthly expenses to project';
+}
+
+/** Why a runway came back unavailable, keyed by the engine's reason. */
+function liquidityUnavailableHint(liquidity: LiquidityAnalysis): string {
+  switch (liquidity.reason) {
+    case 'expenses-missing':
+      return 'Set positive monthly expenses in Profile to estimate a runway';
+    case 'no-accessible-assets':
+      return 'No accessible assets (cash, liquid funds or FDs) to estimate a runway';
+    case 'invalid-input':
+      return 'Liquidity inputs look invalid; check asset amounts';
+    default:
+      // reason 'ok' with a null runway means expenses are zero — the runway
+      // is unbounded, so ask for a positive expense base instead.
+      return liquidity.monthlyEssentialExpenses === 0
+        ? 'Add positive monthly expenses to estimate a runway'
+        : 'Runway unavailable with current data';
+  }
+}
+
 /** Read-only FIRE projection using the same pure engine shared with the assistant. */
 export function RetirementReadinessCard({ state }: { state: FireOSState }) {
   const netWorth = totalNetWorth(state);
@@ -119,9 +147,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
         : 'Not yet projected';
   const detail = projection.requiredCorpusAtRetirement !== null
     ? `Eligible ${formatCurrency(projection.corpus.netFireEligibleCorpus, 0)} • Required ${formatCurrency(projection.requiredCorpusAtRetirement, 0)}`
-    : netWorth.valuation.hasUnknownValues
-      ? 'Refresh stale or missing valuations'
-      : 'Set positive monthly expenses to project';
+    : retirementUnavailableHint(projection, netWorth.valuation.hasUnknownValues);
   return (
     <Card className="flex h-full flex-col gap-1.5">
       <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Retirement outlook</p>
@@ -138,17 +164,25 @@ export function SafetyReadinessCard({ state }: { state: FireOSState }) {
   const runway = report.liquidity.runwayMonths === null
     ? 'No runway data'
     : `${Math.floor(report.liquidity.runwayMonths)} months`;
+  const runwayReason = report.liquidity.runwayMonths === null ? liquidityUnavailableHint(report.liquidity) : null;
   const crash = report.crash.status === 'available'
     ? `Crash fund ${formatCurrency(report.crash.crashFund ?? 0, 0)}`
     : 'Crash deployment unavailable';
   const drift = report.allocation.status === 'available'
     ? report.allocation.recommendations.length > 0 ? `${report.allocation.recommendations.length} drift action(s)` : 'Within target bands'
     : 'Allocation data incomplete';
+  const unknownNote = report.liquidity.unknownValue > 0
+    ? ` • excludes ${formatCurrency(report.liquidity.unknownValue, 0)} of unvalued assets`
+    : '';
+  const runwayNote = runway === 'Unavailable'
+    ? `${runwayReason ?? ''}${unknownNote}`
+    : unknownNote ? `Based on currently valued assets${unknownNote}` : '';
   return (
     <Card className="flex h-full flex-col gap-1.5">
       <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Safety runway</p>
       <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{runway}</p>
       <p className="text-sm text-(--color-muted-foreground)">{crash} • {drift}</p>
+      {runwayNote ? <p className="text-xs text-(--color-muted-foreground)">{runwayNote}</p> : null}
       <p className="mt-auto text-xs text-(--color-muted-foreground)">Preserves a 12-month reserve; recommendations only.</p>
     </Card>
   );

@@ -343,8 +343,10 @@ function calculatePortfolioXirr(
     return { rate: null, provenance: 'unavailable' };
   }
 
+  // Only consider flows for priced funds — stale/missing funds must not
+  // contribute outflows whose terminal value is excluded from the XIRR.
   const fundKeys = new Map<string, string>();
-  for (const fund of funds) {
+  for (const fund of pricedFunds) {
     const source = state.sip[fund.key];
     for (const identifier of [fund.key, source?.schemeCode, source?.name]) {
       if (identifier) fundKeys.set(identifier, fund.key);
@@ -373,6 +375,7 @@ function calculatePortfolioXirr(
     }
   }
 
+  // All priced funds must have ledger coverage; otherwise fall back to SIP estimate.
   if (ledgerFlows.length > 0 && pricedFunds.every((fund) => coveredFunds.has(fund.key))) {
     const currentValue = pricedFunds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
     if (currentValue <= 0) return { rate: null, provenance: 'unavailable' };
