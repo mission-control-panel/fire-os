@@ -122,7 +122,11 @@ function groupByY(
 
 const FOLIO_RE = /^\d{5,}(-\d+)?$/;
 
-function parseTableSection(
+/**
+ * Pure scheme-code extraction from a table section (testable, browser-free).
+ * Exposed for unit tests; parseCASStructured drives it.
+ */
+export function parseTableSection(
   rows: { y: number; items: PDFTextItem[] }[],
   headerRowIdx: number,
   sectionType: 'soa' | 'demat',
