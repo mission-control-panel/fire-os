@@ -503,7 +503,16 @@ function formatValue(value: unknown): string {
   if (value === null) return 'null';
   if (typeof value === 'number') return value.toLocaleString('en-IN');
   if (typeof value === 'string') return value;
-  return JSON.stringify(value);
+  // Compact shapes for structured values so a diff line stays a single,
+  // scannable token instead of a JSON blob.
+  if (Array.isArray(value)) {
+    return value.length === 0 ? 'no items' : `${value.length} item${value.length === 1 ? '' : 's'}`;
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value);
+    return keys.length === 0 ? '{}' : `${keys.length} field${keys.length === 1 ? '' : 's'}`;
+  }
+  return String(value);
 }
 
 const HOLDING_LABELS: Record<string, string> = {
@@ -516,6 +525,77 @@ const HOLDING_LABELS: Record<string, string> = {
   otherHoldings: 'Custom',
   demat: 'Demat',
 };
+
+/**
+ * Human labels for the top-level sections that can appear in a proposal diff
+ * (only ASSISTANT_WRITABLE_KEYS from lib/assistant/proposal.ts reach the card).
+ */
+const FIELD_LABELS: Record<string, string> = {
+  profile: 'Profile',
+  mf: 'MF',
+  fd: 'Fixed deposits',
+  epf: 'EPF',
+  sip: 'SIP',
+  esop: 'ESOP',
+  bonds: 'Bonds',
+  otherHoldings: 'Custom holdings',
+  liabilities: 'Liabilities',
+  demat: 'Demat',
+  goals: 'Goals',
+  fundBuckets: 'Fund buckets',
+  watchdogRules: 'Watchdog rules',
+  swpSchedule: 'SWP schedule',
+  taxCalendar: 'Tax calendar',
+  expenses: 'Expenses',
+  completedActions: 'Completed actions',
+  achievedMilestones: 'Milestones',
+  insurance: 'Insurance',
+  esopDetails: 'ESOP details',
+  liquidationRules: 'Liquidation rules',
+  todos: 'Tasks',
+};
+
+/** Preferred labels for common nested diff segments ("profile.fiTarget"). */
+const NESTED_FIELD_LABELS: Record<string, string> = {
+  fiTarget: 'FI target',
+  annualExpenses: 'Annual expenses',
+  monthlyIncome: 'Monthly income',
+  age: 'Age',
+  name: 'Name',
+  dateOfBirth: 'Date of birth',
+  taxSlabRate: 'Tax slab rate',
+  assumptions: 'Assumptions',
+  expectedReturn: 'Expected return',
+  inflation: 'Inflation',
+  withdrawalRate: 'Withdrawal rate',
+  sipStepUp: 'SIP step-up',
+  monthlyAmount: 'Monthly amount',
+  units: 'Units',
+  costBasis: 'Cost basis',
+  schemeCode: 'Scheme code',
+  startDate: 'Start date',
+  quantity: 'Quantity',
+  currentValue: 'Current value',
+  amount: 'Amount',
+};
+
+function prettifySegment(segment: string): string {
+  return segment.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim();
+}
+
+/**
+ * Human-readable label for a dotted diff path:
+ * "sip.sip1.monthlyAmount" → "SIP › sip1 › Monthly amount".
+ * Task diffs (todos.<id>) carry the task title as the value, so they read
+ * as a single "Task" label.
+ */
+function fieldLabel(path: string): string {
+  const [top, ...rest] = path.split('.');
+  if (top === 'todos') return 'Task';
+  const head = FIELD_LABELS[top] ?? prettifySegment(top);
+  if (rest.length === 0) return head;
+  return `${head} › ${rest.map((s) => NESTED_FIELD_LABELS[s] ?? prettifySegment(s)).join(' › ')}`;
+}
 
 function holdingsLabel(summary: SanitizedContext['holdingsSummary']): string {
   const populated = Object.entries(summary)
@@ -630,6 +710,9 @@ function renderProposalCard(
   list.className = 'assistant-proposal-diff';
   for (const entry of diff) {
     const item = document.createElement('li');
+    const label = document.createElement('span');
+    label.className = 'diff-label';
+    label.textContent = fieldLabel(entry.path);
     const path = document.createElement('code');
     path.textContent = entry.path;
     const before = document.createElement('span');
@@ -641,7 +724,7 @@ function renderProposalCard(
     const after = document.createElement('span');
     after.className = 'diff-after';
     after.textContent = formatValue(entry.after);
-    item.append(path, before, arrow, after);
+    item.append(label, path, before, arrow, after);
     list.appendChild(item);
   }
   card.appendChild(list);
