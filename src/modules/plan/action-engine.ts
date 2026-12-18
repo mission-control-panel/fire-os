@@ -4,10 +4,7 @@ import { portfolioSafetyReport } from '../financial-safety/safety-engine';
 import { planGoal } from './goal-planning';
 import { assessInsuranceNeeds, goalShortfallForInsurance, safeInsuranceSum } from '../insurance/insurance-planning';
 import { formatCurrency } from '../../lib/formatters';
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
-}
+import { escapeHtml } from '@/lib/sanitize';
 
 export interface ActionItem {
   id: string;              // Unique key for checkbox persistence

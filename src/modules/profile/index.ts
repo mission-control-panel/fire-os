@@ -4,6 +4,7 @@
  */
 
 import { formatCurrency } from '../../lib/formatters';
+import { escapeHtml } from '@/lib/sanitize';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
 import { extractCASItems, parseCASItems, CasPasswordRequiredError, CASParseResult } from './pdf-parser';
 import {
@@ -344,15 +345,6 @@ function renderSIPFields(): string {
   return html;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  }[character] || character));
-}
 
 function ensureCoreHoldingRows(): void {
   if (!D.otherHoldings || typeof D.otherHoldings !== 'object') D.otherHoldings = {};

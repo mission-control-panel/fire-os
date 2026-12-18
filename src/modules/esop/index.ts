@@ -3,6 +3,7 @@ import type { EsopValuation } from '../api/esop';
 import { DEFAULT_FUND_BUCKETS } from '../../lib/fundMatcher';
 import { equityInstrumentLabels, planEmployeeEquity } from './equity-planning';
 import type { EquityGrant, EquityInstrumentKind } from '../../types/state';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 
 let moduleContainerId: string = 'esop';
@@ -623,6 +624,3 @@ function formatRupeesAndLakhs(amount: number): string {
   return `₹${formatter.format(Math.round(amount))} (${lakhs.toFixed(1)}L)`;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
-}

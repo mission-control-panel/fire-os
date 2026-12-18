@@ -17,6 +17,7 @@ import { buildImportSummary, captureStateSnapshot } from '../../modules/profile/
 import { planCasImport } from '../../modules/profile/cas-import';
 import { buildAiProfileExport } from '../../lib/assistant/ai-export';
 import { fetchLatestIndiaInflation, type IndiaInflation } from '../../modules/api/inflation';
+import { escapeHtml } from '@/lib/sanitize';
 import { usePortfolioSaved } from '../providers';
 import {
   Button,
@@ -52,14 +53,6 @@ const CORE_HOLDING_ROWS = {
   53: { name: 'Bonds', stateKey: 'bonds' },
 } as const;
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
 
 function formatNumber(value: number | undefined | null): string {
   if (value === undefined || value === null) return '';

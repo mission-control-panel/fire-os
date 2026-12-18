@@ -6,6 +6,7 @@
 import { formatCurrency } from '../../lib/formatters';
 import { DEFAULT_FI_TARGET } from '../../types/portfolio';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 import { initTaxModule } from './tax';
 import { calculateMonthlyWithdrawal, recordMonthlyWithdrawal, DEFAULT_FUND_BUCKETS } from './swp-scheduler';
@@ -736,16 +737,6 @@ function renderLoanPrepay(): string {
       <button id="prepay-run-btn" class="btn btn-primary" type="button">Calculate prepayment impact</button>
       <p id="prepay-result" class="calc-info" aria-live="polite">Pick a loan and run the calculation.</p>` : '<p class="calc-info">No loans recorded. Add one in Profile → Liabilities with rate and EMI to use this calculator.</p>'}
     </div>`;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[character] || character);
 }
 
 
