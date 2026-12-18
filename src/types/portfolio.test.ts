@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { calculateAgeFromDateOfBirth } from './portfolio';
+import { DEFAULT_FI_TARGET, calculateAgeFromDateOfBirth } from './portfolio';
 
 const utc = (year: number, month: number, day: number) => new Date(Date.UTC(year, month - 1, day));
+
+describe('DEFAULT_FI_TARGET', () => {
+  it('is the ₹5.5Cr (55,000,000) fallback used when no fiTarget is set', () => {
+    expect(DEFAULT_FI_TARGET).toBe(55_000_000);
+  });
+});
 
 describe('calculateAgeFromDateOfBirth', () => {
   it('returns the age before and after the birthday', () => {

@@ -7,7 +7,7 @@ import { assessHealth } from '../../modules/plan/health-status';
 import { generateActionItems } from '../../modules/plan/action-engine';
 import { filterReminders, generateReminders, type ReminderKind } from '../../modules/plan/reminders';
 import { planGoal } from '../../modules/plan/goal-planning';
-import { resolveAssumptions } from '../../types/portfolio';
+import { DEFAULT_FI_TARGET, resolveAssumptions } from '../../types/portfolio';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { calculateFIAge } from '../../modules/calculators/scenario-modeler';
 import { usePortfolioSaved } from '../providers';
@@ -33,7 +33,7 @@ export function PlanRoute() {
   const reminders = filterReminders(generateReminders(state), (FILTERS.find((f) => f.id === filter)?.kind ?? 'all') as never);
   const assumptions = resolveAssumptions(state.profile);
   const { netWorth } = totalNetWorth(state);
-  const fiTarget = state.profile.fiTarget || 55_000_000;
+  const fiTarget = state.profile.fiTarget || DEFAULT_FI_TARGET;
   const monthlySip = Object.values(state.sip).reduce((sum, f) => sum + (f.monthlyAmount || 0), 0);
   const fi = calculateFIAge({
     currentCorpus: netWorth,

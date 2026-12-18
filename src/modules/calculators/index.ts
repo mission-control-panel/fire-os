@@ -4,6 +4,7 @@
  */
 
 import { formatCurrency } from '../../lib/formatters';
+import { DEFAULT_FI_TARGET } from '../../types/portfolio';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
 import './styles.css';
 import { initTaxModule } from './tax';
@@ -524,7 +525,7 @@ function renderSWPScheduler(): string {
 
 function renderScenarioCompare(context: FeatureContext): string {
   const { netWorth } = context.ports.calculations.totalNetWorth(D);
-  const fiGoal = D.profile.fiTarget || 55_000_000;
+  const fiGoal = D.profile.fiTarget || DEFAULT_FI_TARGET;
   const currentAge = D.profile.age || 25;
   const monthlySip = Object.values(D.sip).reduce((sum, sip) => sum + (sip.monthlyAmount || 0), 0);
 
@@ -605,7 +606,7 @@ function copyScenarioInputs(source: 'a' | 'b', target: 'a' | 'b') {
 
 function resetScenarioInputs(context: FeatureContext) {
   const { netWorth } = context.ports.calculations.totalNetWorth(D);
-  const fiGoal = D.profile.fiTarget || 55_000_000;
+  const fiGoal = D.profile.fiTarget || DEFAULT_FI_TARGET;
   const currentAge = D.profile.age || 25;
   const monthlySip = Object.values(D.sip).reduce((sum, sip) => sum + (sip.monthlyAmount || 0), 0);
   const defaults: Record<string, string | number> = {

@@ -13,7 +13,7 @@ let containerId = 'plan';
 let activeContext = createFeatureContext();
 let D = activeContext.state;
 
-import { resolveAssumptions } from '../../types/portfolio';
+import { DEFAULT_FI_TARGET, resolveAssumptions } from '../../types/portfolio';
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => {
@@ -45,7 +45,7 @@ export function renderPlan(context: FeatureContext = activeContext) {
   if (!el) return;
 
   const { netWorth } = context.ports.calculations.totalNetWorth(D);
-  const fiTarget = D.profile?.fiTarget || 55_000_000;
+  const fiTarget = D.profile?.fiTarget || DEFAULT_FI_TARGET;
   const currentAge = D.profile?.age || 25;
   const totalMonthlyAmount = Object.values(D.sip || {}).reduce(
     (sum, f) => sum + (f.monthlyAmount || 0),
