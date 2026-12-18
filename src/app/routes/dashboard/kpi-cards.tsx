@@ -5,7 +5,7 @@ import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../m
 import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
 import { portfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
 import type { FireOSState, Goal } from '../../../types/state';
-import { resolveAssumptions } from '../../../types/portfolio';
+import { assumptionProvenance, resolveAssumptions } from '../../../types/portfolio';
 
 const TONE_CLASS = {
   positive: 'text-(--color-accent)',
@@ -127,7 +127,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
       <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Retirement outlook</p>
       <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{label}</p>
       <p className="text-sm text-(--color-muted-foreground)">{detail}</p>
-      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • {Math.round(assumptions.expectedReturn * 100)}% return, {Math.round(assumptions.inflation * 100)}% inflation, {Math.round(assumptions.withdrawalRate * 100)}% withdrawal{projection.uncertainty === 'insufficient-data' ? ' • partial data' : ''}</p>
+      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • {Math.round(assumptions.expectedReturn * 100)}% return, {Math.round(assumptions.inflation * 100)}% inflation, {Math.round(assumptions.withdrawalRate * 100)}% withdrawal{projection.uncertainty === 'insufficient-data' ? ' • partial data' : ''}{assumptionProvenance(state.profile).defaultsInUse.length > 0 ? ' • defaults in effect — set assumptions in Profile' : ''}</p>
     </Card>
   );
 }

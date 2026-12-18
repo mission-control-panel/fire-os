@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FI_TARGET, calculateAgeFromDateOfBirth } from './portfolio';
+import { DEFAULT_FI_TARGET, assumptionProvenance, calculateAgeFromDateOfBirth, type PortfolioProfile } from './portfolio';
+
+const profileOf = (overrides: Partial<PortfolioProfile> = {}): PortfolioProfile => ({
+  name: '',
+  dateOfBirth: '1990-01-01',
+  age: 36,
+  taxSlabRate: 0,
+  monthlyExpenses: 0,
+  fiTarget: null,
+  monthlyIncome: 0,
+  ...overrides,
+});
 
 const utc = (year: number, month: number, day: number) => new Date(Date.UTC(year, month - 1, day));
 
@@ -91,5 +102,54 @@ describe('calculateAgeFromDateOfBirth', () => {
       // (the last assignment sticks), so re-assign the original zone explicitly.
       process.env.TZ = originalTz ?? hostZone;
     }
+  });
+});
+
+describe('assumptionProvenance', () => {
+  it('marks every field as default when no assumptions are stored', () => {
+    const prov = assumptionProvenance(profileOf());
+    expect(prov.byField).toEqual({ expectedReturn: 'default', inflation: 'default', withdrawalRate: 'default', sipStepUp: 'default' });
+    expect(prov.defaultsInUse).toEqual(['expectedReturn', 'inflation', 'withdrawalRate', 'sipStepUp']);
+    expect(prov.goalIsDefault).toBe(true);
+  });
+
+  it('marks all fields user when stored values differ from the defaults', () => {
+    const prov = assumptionProvenance(
+      profileOf({ assumptions: { expectedReturn: 0.12, inflation: 0.05, withdrawalRate: 0.035, sipStepUp: 0.15 }, fiTarget: 40_000_000 }),
+    );
+    expect(prov.byField).toEqual({ expectedReturn: 'user', inflation: 'user', withdrawalRate: 'user', sipStepUp: 'user' });
+    expect(prov.defaultsInUse).toEqual([]);
+    expect(prov.goalIsDefault).toBe(false);
+  });
+
+  it('treats a value set exactly to the default as default', () => {
+    const prov = assumptionProvenance(profileOf({ assumptions: { expectedReturn: 0.1 } }));
+    expect(prov.byField.expectedReturn).toBe('default');
+    expect(prov.defaultsInUse).toContain('expectedReturn');
+  });
+
+  it('falls back to default for out-of-bounds or non-finite stored values', () => {
+    const prov = assumptionProvenance(
+      profileOf({ assumptions: { expectedReturn: 1.5, inflation: Number.NaN, withdrawalRate: 0, sipStepUp: -0.6 } }),
+    );
+    expect(prov.byField).toEqual({ expectedReturn: 'default', inflation: 'default', withdrawalRate: 'default', sipStepUp: 'default' });
+    expect(prov.defaultsInUse).toHaveLength(4);
+  });
+
+  it('accepts boundary values that differ from the defaults as user values', () => {
+    const prov = assumptionProvenance(profileOf({ assumptions: { withdrawalRate: 0.001, inflation: -0.5 } }));
+    expect(prov.byField.withdrawalRate).toBe('user');
+    expect(prov.byField.inflation).toBe('user');
+  });
+
+  it('reports only the fields that actually fell back when some are user-set', () => {
+    const prov = assumptionProvenance(profileOf({ assumptions: { sipStepUp: 0.2 } }));
+    expect(prov.byField.sipStepUp).toBe('user');
+    expect(prov.defaultsInUse).toEqual(['expectedReturn', 'inflation', 'withdrawalRate']);
+  });
+
+  it('flags the default goal only when fiTarget is null, not when it is zero', () => {
+    expect(assumptionProvenance(profileOf({ fiTarget: null })).goalIsDefault).toBe(true);
+    expect(assumptionProvenance(profileOf({ fiTarget: 0 })).goalIsDefault).toBe(false);
   });
 });

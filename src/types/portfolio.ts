@@ -201,6 +201,13 @@ export const DEFAULT_ASSUMPTIONS = {
   sipStepUp: 0.1,
 } as const;
 
+const ASSUMPTION_BOUNDS: Record<keyof typeof DEFAULT_ASSUMPTIONS, { min: number; max: number }> = {
+  expectedReturn: { min: -0.5, max: 1 },
+  inflation: { min: -0.5, max: 1 },
+  withdrawalRate: { min: 0.001, max: 1 },
+  sipStepUp: { min: -0.5, max: 1 },
+};
+
 /** Resolve user assumptions with defaults; invalid values fall back per-field. */
 export function resolveAssumptions(profile: PortfolioProfile) {
   const pick = (value: number | undefined, fallback: number, min: number, max: number) =>
@@ -211,6 +218,37 @@ export function resolveAssumptions(profile: PortfolioProfile) {
     withdrawalRate: pick(profile.assumptions?.withdrawalRate, DEFAULT_ASSUMPTIONS.withdrawalRate, 0.001, 1),
     sipStepUp: pick(profile.assumptions?.sipStepUp, DEFAULT_ASSUMPTIONS.sipStepUp, -0.5, 1),
   };
+}
+
+/**
+ * Per-field provenance: a field is 'user' when a stored value passes the same
+ * validity test as `resolveAssumptions` AND differs from the default; a value
+ * stored exactly equal to the default is indistinguishable and reported 'default'.
+ * Mirrors the `resolveAssumptions` fallback bounds so provenance can never
+ * disagree with the resolved value.
+ */
+export function assumptionProvenance(profile: PortfolioProfile): {
+  byField: Record<keyof typeof DEFAULT_ASSUMPTIONS, 'user' | 'default'>;
+  /** Field names currently falling back to defaults, in canonical order. */
+  defaultsInUse: (keyof typeof DEFAULT_ASSUMPTIONS)[];
+  /** True when the FI goal shown is the built-in default (fiTarget never entered). */
+  goalIsDefault: boolean;
+} {
+  const byField = {} as Record<keyof typeof DEFAULT_ASSUMPTIONS, 'user' | 'default'>;
+  const defaultsInUse: (keyof typeof DEFAULT_ASSUMPTIONS)[] = [];
+  for (const field of Object.keys(DEFAULT_ASSUMPTIONS) as (keyof typeof DEFAULT_ASSUMPTIONS)[]) {
+    const value = profile.assumptions?.[field];
+    const { min, max } = ASSUMPTION_BOUNDS[field];
+    const isUser =
+      typeof value === 'number' &&
+      Number.isFinite(value) &&
+      value >= min &&
+      value <= max &&
+      value !== DEFAULT_ASSUMPTIONS[field];
+    byField[field] = isUser ? 'user' : 'default';
+    if (!isUser) defaultsInUse.push(field);
+  }
+  return { byField, defaultsInUse, goalIsDefault: profile.fiTarget === null };
 }
 
 export function calculateAgeFromDateOfBirth(dateOfBirth: string, today = new Date()): number | null {

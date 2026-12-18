@@ -8,6 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Assumptions-effect notes:** key planning outputs now explain which
+  assumptions back them. The Plan route's FI Projection card gains a one-line
+  `AssumptionsNote` (`src/app/components/assumptions-note.tsx`) that lists the
+  assumption fields still on built-in defaults (or says "using your
+  assumptions."), flags a still-default FI target with a pointer to Profile, and
+  reports a −5-percentage-point return sensitivity ("at 5pp lower return, FI at
+  age N" / "not reached within ~83 years"). Provenance is computed by
+  `assumptionProvenance()` in `src/types/portfolio.ts` (a field counts as
+  user-set only when finite, in-bounds and not exactly the default). The
+  dashboard retirement-outlook KPI card appends "• defaults in effect — set
+  assumptions in Profile" when any default is in use.
 - **MF Central guided CAS refresh** (FIRE26-24..31, free/browser-only): Profile
   gains a "Refresh via MF Central" new-tab link to the verified sign-in entry
   with explicit return-and-upload steps; manual CAS import remains. Local PDF

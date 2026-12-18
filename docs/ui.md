@@ -168,6 +168,12 @@ static markup (`isAnimationActive={false}`) and honour
 `prefers-reduced-motion`; an empty composition renders a "No holdings yet" state
 instead of an empty pie.
 
+The retirement-outlook KPI card (`RetirementReadinessCard` in
+`kpi-cards.tsx`) appends "• defaults in effect — set assumptions in Profile"
+to its "Estimate only • …" footnote whenever `assumptionProvenance` reports any
+assumption field still on its built-in default, so a user can tell at a glance
+that the projection rests on assumptions they have not set.
+
 Analytics charts plot two distinct real series. The **net-worth trend** card
 charts persisted daily snapshots only: points are the recorded
 `state.netWorthHistory` entries filtered by an inclusive date window from
@@ -835,6 +841,19 @@ cover the withdrawal. A manual simulator awaits cloud persistence.
   than a partial total. Allocation drift is
   calculated against the user-owned fund-bucket targets and is suppressed when
   valuation coverage is incomplete.
+- **Assumptions note:** the Plan FI Projection card shows an
+  `AssumptionsNote` line under the estimate footnote
+  (`src/app/components/assumptions-note.tsx`). It names the assumption fields
+  still falling back to built-in defaults ("defaults in effect: return,
+  inflation, withdrawal, SIP step-up — adjust in Profile."), or "using your
+  assumptions." when all are user-set. When `fiTarget` is null it adds
+  "default goal in effect — set your own in Profile." It also reports a
+  −5-percentage-point return sensitivity probe: a second `calculateFIAge` at
+  `max(0, expectedReturn − 0.05)`, shown as "sensitivity: at 5pp lower return,
+  FI at age N." or "the goal is not reached within ~83 years." (omitted
+  entirely when the expected return is at or below 5%). Provenance comes from
+  `assumptionProvenance()` in `src/types/portfolio.ts`: a stored value counts
+  as user-set only when finite, within bounds and not exactly the default.
 - **Expense tracker:** adds/display persisted expenses from dashboard modal.
       Metric named monthlyAverage is rounded totalAmount / expense-record count, not
       grouped by month/date; `_startDate` is unused. It is data-only — the former
