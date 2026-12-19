@@ -119,11 +119,20 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
     sources.push({ holding, status, ...(entry?.timestamp ? { asOf: entry.timestamp } : {}), ...(entry?.source ? { source: entry.source } : {}) });
   };
 
+  // Track MF funds by schemeCode and normalized name to avoid double-counting with SIP
+  const mfSchemeCodes = new Set<string>();
+  const mfNames = new Set<string>();
+  function normalizeName(name: string): string {
+    return name.trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
   // MF holdings: SIPFunds - units × NAV from cache
   const mf = Object.entries(state.mf).reduce((sum, [, fund]) => {
     const entry = fund.schemeCode ? state.nav[fund.schemeCode] : undefined;
     const status = fund.units === 0 ? 'zero' : valuationStatus(entry);
     addSource(fund.name, status, entry);
+    if (fund.schemeCode) mfSchemeCodes.add(fund.schemeCode);
+    mfNames.add(normalizeName(fund.name));
     return status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
   }, 0);
 
@@ -133,14 +142,18 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
   // EPF holdings: simple amount
   const epf = Object.values(state.epf).reduce((sum, holding) => sum + (holding.amount || 0), 0);
 
-  // SIP holdings: units × current NAV from cache
+  // SIP holdings: units × current NAV from cache — skip if already counted in MF
   const sip = Object.entries(state.sip).reduce((sum, [, fund]) => {
     // Try to get scheme code: from fund.schemeCode
     const navCacheKey = fund.schemeCode;
     const entry = navCacheKey ? state.nav[navCacheKey] : undefined;
     const status = fund.units === 0 ? 'zero' : valuationStatus(entry);
-    addSource(fund.name, status, entry);
-    return status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
+    // Skip if this fund was already counted in MF (by schemeCode or normalized name)
+    const isDuplicate = (navCacheKey && mfSchemeCodes.has(navCacheKey)) || mfNames.has(normalizeName(fund.name));
+    if (!isDuplicate) {
+      addSource(fund.name, status, entry);
+    }
+    return isDuplicate || status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
   }, 0);
 
   // ESOP holdings: simple amount
