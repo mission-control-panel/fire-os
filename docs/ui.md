@@ -95,6 +95,11 @@ media‑query block in `src/styles/global.css` (`@media (prefers-reduced-motion:
 - **Pulse keyframes** (`flash-pulse`) in `src/modules/esop/styles.css` are
   neutralized via the same media query (the previously‑broken `@media`
   block has been fixed so `animation: none` now correctly takes effect).
+- **Toast slide keyframes** (`toastSlideIn`/`toastSlideOut`) in
+  `src/modules/ui/styles.css` are redefined to opacity‑only under the same
+  media query. `.toast` gets `animation: none` and the redefined keyframes are
+  what the inline `style.animation` in the DOM fallback (`src/modules/ui/Toast.ts`)
+  references, so toasts fade in place instead of translating 400px.
 - **Layout-level transitions** (`.nav`, `.hamburger-btn`, `.nav-tab`,
   `.slider`, `.slider::before`) are made instant rather than removed, preserving
   state‑conveying colour/role changes without animation.
@@ -670,7 +675,10 @@ drops invalid dates and non-finite amounts (null when fewer than two valid
 flows remain), then solves with the `xirr` package; same-day flows,
 nonconvergence, and any other package error — as well as non-finite results —
 return null instead of throwing. Input order is irrelevant: flows are not
-sorted and results are order-independent.
+sorted and results are order-independent. Per-fund SIP XIRR is memoized in a
+bounded cache keyed by `(start month, monthly amount, current value)`, cleared
+on calendar-month rollover, so dashboard repaints on unrelated edits do not
+re-solve the XIRR system for unchanged inputs.
 
 Two further KPI helpers are exported but not rendered. `calculatePeriodReturn()`
 filters `CashFlow[]` to `[start, end]` inclusive and delegates to
@@ -748,10 +756,13 @@ sort by gains descending. “Tax saved” is a planning estimate only. Record ha
 increments `lastHarvestedAmount` by planned gain and stores today's local calendar
 date; reset zeros both date and amount.
 
-Section 80C screen reads `localStorage.epf_annual_contribution`, otherwise
-estimates EPF as monthlyIncome×50%×12%×12; adds term-life annual premium; fixed
-cap is ₹150,000. Input updates only localStorage and its UI calculations, not
-portfolio state. Tax calendar is static reminders for March 31, April 1,
+Section 80C screen persists its EPF value in `taxCalendar.epfAnnualContribution`;
+a legacy bare `localStorage.epf_annual_contribution` key migrates into state on
+first read. When unset it estimates EPF as monthlyIncome×50%×12%×12; adds
+term-life annual premium; fixed cap is ₹150,000. The input updates the 80C
+progress UI live (no re-render, so focus is preserved) and saves to portfolio
+state after a 500ms debounce, flushing immediately on blur. Tax calendar is
+static reminders for March 31, April 1,
 April 15 and July 31. It is a planner UI, not tax filing or a verified tax
 eligibility service.
 

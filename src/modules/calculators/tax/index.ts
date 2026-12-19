@@ -290,11 +290,10 @@ export function renderTax(container?: HTMLElement, context: FeatureContext = act
 
   const epfInput = targetContainer.querySelector('#epf-annual-contribution') as HTMLInputElement;
   if (epfInput) {
+    let epfDebounceTimer: NodeJS.Timeout | null = null;
     epfInput.addEventListener('input', (e) => {
       const target = e.target as HTMLInputElement;
       const val = parseFloat(target.value) || 0;
-        D.taxCalendar.epfAnnualContribution = val;
-        context.portfolio.save(D);
 
       // Live updates to Section 80C UI without re-rendering to prevent focus loss
       const updatedTotal = val + termPremium;
@@ -312,6 +311,18 @@ export function renderTax(container?: HTMLElement, context: FeatureContext = act
 
       const remainingVal = targetContainer.querySelector('.remaining-value');
       if (remainingVal) remainingVal.textContent = formatCurrency(updatedRemaining);
+
+      // Debounce the save to match ESOP's 500ms pattern.
+      if (epfDebounceTimer) clearTimeout(epfDebounceTimer);
+      epfDebounceTimer = setTimeout(() => {
+        D.taxCalendar.epfAnnualContribution = val;
+        context.portfolio.save(D);
+      }, 500);
+    });
+    epfInput.addEventListener('change', () => {
+      if (epfDebounceTimer) clearTimeout(epfDebounceTimer);
+      D.taxCalendar.epfAnnualContribution = parseFloat(epfInput.value) || 0;
+      context.portfolio.save(D);
     });
   }
 }

@@ -365,8 +365,28 @@ function calculatePortfolioXirr(
   return { rate: calculateXirr(estimatedFlows), provenance: 'estimated-sip' };
 }
 
+/**
+ * Bounded memo for per-fund SIP XIRR. The dashboard re-paints on every
+ * keystroke but the inputs (start month, monthly amount, current value)
+ * rarely change, so re-solving XIRR each paint is wasted work. The cache
+ * is keyed by calendar month and cleared when the month changes or when it
+ * grows past its bound.
+ */
+const SIP_XIRR_CACHE_BOUND = 512;
+const sipXirrCache = new Map<string, number | null>();
+let sipXirrCacheMonth = '';
+
 function calculateSipXirr(startDate: string, monthlyAmount: number, currentValue: number): number | null {
   if (!/^\d{4}-\d{2}$/.test(startDate) || monthlyAmount <= 0 || currentValue <= 0) return null;
+  const month = new Date().toISOString().slice(0, 7);
+  if (month !== sipXirrCacheMonth) {
+    sipXirrCache.clear();
+    sipXirrCacheMonth = month;
+  }
+  const cacheKey = `${startDate}|${monthlyAmount}|${currentValue}`;
+  const cached = sipXirrCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
   const start = parse(startDate, 'yyyy-MM', new Date(2000, 0, 1));
   if (!isValid(start)) return null;
 
@@ -377,7 +397,10 @@ function calculateSipXirr(startDate: string, monthlyAmount: number, currentValue
     amount: -monthlyAmount,
   }));
   cashFlows.push({ date: now, amount: currentValue });
-  return calculateXirr(cashFlows);
+  const rate = calculateXirr(cashFlows);
+  if (sipXirrCache.size >= SIP_XIRR_CACHE_BOUND) sipXirrCache.clear();
+  sipXirrCache.set(cacheKey, rate);
+  return rate;
 }
 
 /**

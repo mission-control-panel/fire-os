@@ -171,6 +171,24 @@
   pointer-events: auto;
 }
 
+/* Respect prefers-reduced-motion: drop the slide-in/out movement so toasts
+   appear and disappear in place instead of translating 400px. */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+
+  @keyframes toastSlideIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes toastSlideOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+}
+
 /* ========== BUTTON STYLES ========== */
 
 button[class*='btn-'] {

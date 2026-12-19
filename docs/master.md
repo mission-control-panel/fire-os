@@ -282,7 +282,8 @@ code warn on save. React mounts only after the first auth session resolves
 (`AuthSessionController.whenReady()` via the bootstrap seam), so cold loads never
 flash the empty guest shell. The 80C EPF contribution persists in
 `taxCalendar.epfAnnualContribution` (legacy bare localStorage key migrates on
-read). Default fund-bucket targets seed (40/20/15/10/15) when never customized.
+read); the 80C input saves it after a 500ms debounce, flushing on blur.
+Default fund-bucket targets seed (40/20/15/10/15) when never customized.
 
 These are app calculation semantics, including simplifications and defaults;
 they do not imply external trade execution. SWP modifies simulated portfolio
