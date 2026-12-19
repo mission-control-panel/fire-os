@@ -605,4 +605,7 @@ input:checked + .slider:before {
   .btn-refresh svg {
     transition: none;
   }
+  .form-group input {
+    transition: none;
+  }
 }
