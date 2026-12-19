@@ -458,3 +458,13 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .calc-tab,
+  .calc-input-group input,
+  .btn-primary,
+  .btn-secondary,
+  .scenario {
+    transition: none;
+  }
+}
