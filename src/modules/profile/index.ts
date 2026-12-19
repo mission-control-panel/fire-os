@@ -6,7 +6,7 @@
 import { formatCurrency } from '../../lib/formatters';
 import { escapeHtml } from '@/lib/sanitize';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
-import { extractCASItems, parseCASItems, CasPasswordRequiredError, CASParseResult } from './pdf-parser';
+import { extractCASItems, parseCASItems, CasPasswordRequiredError } from './pdf-parser';
 import {
   MF_CENTRAL_URL, MF_CENTRAL_STEPS, appendCasImport, buildCasImportRecord, detectCasKind,
   mergeCasTransactions, parseDetailedTransactions, reconcileCas, sha256Hex, summaryCasToLedgerTransactions, toLedgerTransactions,
