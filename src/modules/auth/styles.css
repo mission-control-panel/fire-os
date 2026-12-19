@@ -132,6 +132,14 @@
   color: var(--text-tertiary);
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .form-group input,
+  .btn-primary,
+  .btn-google {
+    transition: none;
+  }
+}
+
 /* Guest-only deployments: explain that sign-in is unavailable instead of letting
    the user click through to a generic failure. */
 .auth-notice {
@@ -261,61 +269,6 @@
   text-decoration: underline;
 }
 
-/* Modal for Success/Error */
-.auth-modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1001;
-}
-
-.auth-modal.hidden {
-  display: none;
-}
-
-.auth-modal-content {
-  background: var(--card-bg);
-  border-radius: 12px;
-  padding: 2rem;
-  max-width: 400px;
-  text-align: center;
-  border: 1px solid var(--border-primary);
-  box-shadow: var(--shadow-popover, 0 24px 56px -12px rgb(15 23 42 / 0.28));
-}
-
-.auth-modal-content h2 {
-  color: var(--text-primary);
-  margin: 0 0 1rem 0;
-  font-size: 1.5rem;
-}
-
-.auth-modal-content p {
-  color: var(--text-secondary);
-  margin: 0 0 1.5rem 0;
-  line-height: 1.6;
-}
-
-.auth-modal-content button {
-  padding: 0.875rem 1.5rem;
-  background: var(--text-primary);
-  color: var(--bg-primary);
-  border: none;
-  border-radius: 8px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 200ms ease;
-}
-
-.auth-modal-content button:hover {
-  filter: brightness(1.08);
-}
-
 /* Responsive Design */
 @media (max-width: 640px) {
   .auth-container {
@@ -336,7 +289,7 @@
   }
 }
 
-/* Loading State Animation */
+/* Loading State Animation - shared keyframes with esop module */
 @keyframes spin {
   from {
     transform: rotate(0deg);

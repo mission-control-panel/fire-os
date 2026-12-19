@@ -118,6 +118,28 @@
   color: var(--input-text);
   border-radius: var(--border-radius-sm);
   font-size: 1rem;
+  transition: border-color 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav {
+    transition: none;
+  }
+  .slider {
+    transition: none;
+  }
+  .slider:before {
+    transition: none;
+  }
+  #auth-form input {
+    transition: none;
+  }
+  #auth-form button {
+    transition: none;
+  }
+  .tabs-container {
+    transition: none;
+  }
 }
 
 #auth-form button {
