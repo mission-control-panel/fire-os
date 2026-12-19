@@ -679,7 +679,7 @@ function renderCompareResults(results: FIScenarioResult[], skipped: number) {
           'Assumptions used',
           results.map(
             (r) =>
-              `${r.assumptions.annualReturnPercent}% p.a. • ${r.assumptions.annualStepUpPercent}% step-up • ${formatCurrency(r.assumptions.monthlySip)}/mo SIP`,
+              `${escapeHtml(String(r.assumptions.annualReturnPercent))}% p.a. • ${escapeHtml(String(r.assumptions.annualStepUpPercent))}% step-up • ${escapeHtml(formatCurrency(r.assumptions.monthlySip))}/mo SIP`,
           ),
         )}
       </tbody>

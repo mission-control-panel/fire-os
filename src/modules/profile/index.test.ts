@@ -15,13 +15,7 @@ const mockScheme = {
 };
 
 const mockDematHoldings = [mockScheme];
-const mockState = {
-  profile: {
-    name: 'Test User',
-    dateOfBirth: '1990-01-01',
-  },
-  // other required properties omitted for brevity
-};
+// Helper to simulate the HTML building logic from profile/index.ts
 
 // Helper to simulate the HTML building logic from profile/index.ts
 function buildPreviewHtml(schemes: any[]): string {
@@ -47,7 +41,7 @@ describe('Profile module XSS escaping', () => {
   });
 
   it('profile preview HTML escapes scheme names', () => {
-    const html = buildPreviewHtml(mockDematHoldings, mockState);
+    const html = buildPreviewHtml(mockDematHoldings);
     // The header should be present
     expect(html).toMatch(/Demat Holdings.*:/);
     // The scheme name must appear as plain text, not executable script
