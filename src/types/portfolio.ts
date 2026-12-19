@@ -167,6 +167,9 @@ export interface AlphaTrackerData {
   benchmarkReturn: number; // Benchmark return percentage
 }
 
+/** Fallback FI corpus target (₹5.5Cr) used when `Profile.fiTarget` is unset. */
+export const DEFAULT_FI_TARGET = 55_000_000;
+
 /** Portfolio profile information */
 export interface PortfolioProfile {
   name: string;

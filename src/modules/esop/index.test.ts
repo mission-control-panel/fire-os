@@ -29,6 +29,12 @@ interface FakeNode {
   classList: { add(c: string): void; remove(c: string): void; contains(c: string): boolean };
   addEventListener(type: string, handler: () => void): void;
   fire(type: string): void;
+  /**
+   * Minimal stand-in for the live DOM: a freshly re-rendered container has no
+   * `.deploy-value` children yet, so the fake returns none. `updateCalculationUI`
+   * then always takes its rebuild path, which is what these tests assert on.
+   */
+  querySelectorAll<T>(selector: string): T[];
 }
 
 function createNode(): FakeNode {
@@ -53,6 +59,7 @@ function createNode(): FakeNode {
     fire(type) {
       for (const handler of listeners.get(type) ?? []) handler();
     },
+    querySelectorAll: () => [] as unknown as never[],
   };
 }
 

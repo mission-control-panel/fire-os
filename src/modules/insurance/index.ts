@@ -4,6 +4,7 @@
  */
 import { formatCurrency } from '../../lib/formatters';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
+import { escapeHtml } from '@/lib/sanitize';
 import { assessInsuranceNeeds, goalShortfallForInsurance, policyLifecycle, safeInsuranceSum } from './insurance-planning';
 import { portfolioSafetyReport } from '../financial-safety/safety-engine';
 import './styles.css';
@@ -228,8 +229,4 @@ function addPolicy(context: FeatureContext) {
   context.state.insurance.policies = [...(context.state.insurance.policies ?? []), policy];
   context.portfolio.save(context.state);
   renderInsurance(undefined, context);
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
 }

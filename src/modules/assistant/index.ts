@@ -31,6 +31,7 @@ import {
   type NiftyContext,
   type SanitizedContext,
 } from '../../lib/assistant/sanitize';
+import { escapeHtml } from '@/lib/sanitize';
 import {
   getPortfolioStorageKey,
   persistPortfolioState,
@@ -1060,11 +1061,3 @@ function appendInlineMarkdown(container: HTMLElement, text: string): void {
   }
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}

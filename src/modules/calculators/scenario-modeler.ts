@@ -7,7 +7,7 @@
 export interface ScenarioParams {
   currentCorpus: number; // Current portfolio value
   monthlyAmount: number; // Current monthly SIP amount (₹30K default)
-  targetCorpus: number; // FI target (default ₹5.5Cr = 5500000)
+  targetCorpus: number; // FI target (default ₹5.5Cr)
   cagr: number; // Expected annual return (0.11 to 0.20)
   currentAge: number; // Current age (e.g., 32)
   annualStepUp?: number; // Annual SIP increase % (default 10%)

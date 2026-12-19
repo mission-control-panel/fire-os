@@ -3,6 +3,7 @@ import type { EsopValuation } from '../api/esop';
 import { DEFAULT_FUND_BUCKETS } from '../../lib/fundMatcher';
 import { equityInstrumentLabels, planEmployeeEquity } from './equity-planning';
 import type { EquityGrant, EquityInstrumentKind } from '../../types/state';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 
 let moduleContainerId: string = 'esop';
@@ -582,9 +583,29 @@ function updateCalculationUI() {
 
   const deployContainer = document.getElementById('deployment-plan-list');
   if (deployContainer) {
-    let html = results.goalAllocations
-      .map(
-        (allocation) => `
+    // Only rebuild the list when its structure changes (rules toggled, buckets
+    // edited). On plain input changes the values alone move, so update the
+    // existing nodes in place instead of replacing innerHTML on every keystroke.
+    const signature = [
+      results.goalAllocations.map((a) => a.label).join('|'),
+      '||',
+      results.bucketAllocations.map((a) => `${a.label}:${a.percent}`).join('|'),
+    ].join('');
+    const valueEls = Array.from(deployContainer.querySelectorAll<HTMLElement>('.deploy-item .deploy-value'));
+    if (
+      signature === lastDeploySignature &&
+      valueEls.length === results.goalAllocations.length + results.bucketAllocations.length
+    ) {
+      results.goalAllocations.forEach((allocation, i) => {
+        valueEls[i].textContent = formatRupeesAndLakhs(allocation.amount);
+      });
+      results.bucketAllocations.forEach((allocation, i) => {
+        valueEls[results.goalAllocations.length + i].textContent = formatRupeesAndLakhs(allocation.amount);
+      });
+    } else {
+      let html = results.goalAllocations
+        .map(
+          (allocation) => `
         <div class="deploy-item highlight">
           <div class="deploy-info">
             <span class="deploy-name">${allocation.label} Allocation</span>
@@ -593,12 +614,12 @@ function updateCalculationUI() {
           <span class="deploy-value">${formatRupeesAndLakhs(allocation.amount)}</span>
         </div>
       `,
-      )
-      .join('');
-    
-    html += results.bucketAllocations
-      .map(
-        (allocation) => `
+        )
+        .join('');
+
+      html += results.bucketAllocations
+        .map(
+          (allocation) => `
         <div class="deploy-item">
           <div class="deploy-info">
             <span class="deploy-name">${allocation.label} - ${allocation.percent}%</span>
@@ -607,12 +628,16 @@ function updateCalculationUI() {
           <span class="deploy-value">${formatRupeesAndLakhs(allocation.amount)}</span>
         </div>
       `,
-      )
-      .join('');
+        )
+        .join('');
 
-    deployContainer.innerHTML = html;
+      deployContainer.innerHTML = html;
+      lastDeploySignature = signature;
+    }
   }
 }
+
+let lastDeploySignature = '';
 
 function formatRupeesAndLakhs(amount: number): string {
   if (amount <= 0) return '₹0';
@@ -623,6 +648,3 @@ function formatRupeesAndLakhs(amount: number): string {
   return `₹${formatter.format(Math.round(amount))} (${lakhs.toFixed(1)}L)`;
 }
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
-}

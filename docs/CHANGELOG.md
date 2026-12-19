@@ -75,6 +75,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Agent-friendly development**: enhanced `AGENTS.md` with explicit PR/MR workflow, CI check guidance, and issue onboarding; added quick-reference validation table and agent-contributing guide to `docs/README.md`
 
 ### Changed
+- **Performance: debounce, cache and reduced-motion fixes**: the 80C EPF contribution input now
+  updates its 80C progress UI live and saves `taxCalendar.epfAnnualContribution` after a 500ms
+  debounce (immediate on blur), matching the ESOP pattern. The ESOP deployment-plan list no longer
+  rebuilds its `innerHTML` when only the computed values change — it updates `.deploy-value`
+  nodes in place against a structure signature. Dashboard SIP XIRR solves are memoized in a
+  bounded cache (cleared on calendar-month rollover), so per-keystroke repaints stop
+  re-solving the XIRR system. Toast slide-in/out keyframes are redefined to opacity-only under
+  `prefers-reduced-motion: reduce` (`src/modules/ui/styles.css`), and `.mcp.json` drops four
+  redundant Cloudflare sub-endpoint entries (covered by `https://mcp.cloudflare.com/mcp`) and
+  adds the Firebase MCP command server.
 - **Client market calls now go to the Worker**: `nifty.ts`, `currency.ts` and `esop.ts`
   call the Worker `/api/market/*` endpoints instead of `corsproxy.io`. The
   `VITE_CORSPROXY_API_KEY` build variable (and the deploy-workflow secret), the

@@ -12,6 +12,10 @@
     "resolveJsonModule": true,
     "jsx": "react-jsx",
     "moduleResolution": "bundler",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]
+    },
     "allowJs": false,
     "declaration": true,
     "declarationMap": true,

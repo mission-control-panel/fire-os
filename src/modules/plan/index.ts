@@ -7,30 +7,14 @@ import { renderPlainEnglishSummary } from './plain-english';
 import { renderCashflowSummary } from './cashflow-summary';
 import { filterReminders, generateReminders, type ReminderKind, type ReminderPriority } from './reminders';
 import { formatCurrency } from '../../lib/formatters';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 
 let containerId = 'plan';
 let activeContext = createFeatureContext();
 let D = activeContext.state;
 
-import { resolveAssumptions } from '../../types/portfolio';
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      default:
-        return '&#39;';
-    }
-  });
-}
+import { DEFAULT_FI_TARGET, resolveAssumptions } from '../../types/portfolio';
 
 export function initPlanModule(id: string = 'plan', context: FeatureContext = activeContext) {
   containerId = id;
@@ -45,7 +29,7 @@ export function renderPlan(context: FeatureContext = activeContext) {
   if (!el) return;
 
   const { netWorth } = context.ports.calculations.totalNetWorth(D);
-  const fiTarget = D.profile?.fiTarget || 55_000_000;
+  const fiTarget = D.profile?.fiTarget || DEFAULT_FI_TARGET;
   const currentAge = D.profile?.age || 25;
   const totalMonthlyAmount = Object.values(D.sip || {}).reduce(
     (sum, f) => sum + (f.monthlyAmount || 0),
