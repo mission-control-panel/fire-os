@@ -132,3 +132,9 @@
 .insurance-assumptions {
   font-size: 0.875rem;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .insurance-form input {
+    transition: none;
+  }
+}
