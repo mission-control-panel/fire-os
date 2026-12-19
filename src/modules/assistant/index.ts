@@ -751,7 +751,8 @@ function openReauthGate(reasons: string[], onResult: (passed: boolean) => void):
             })();
           },
         },
-      ]
+      ],
+      { html: true },
     );
     return;
   }
@@ -780,7 +781,8 @@ function openReauthGate(reasons: string[], onResult: (passed: boolean) => void):
             })();
           },
         },
-      ]
+      ],
+      { html: true },
     );
     const pwField = document.getElementById('reauth-password') as HTMLInputElement | null;
     pwField?.focus();
@@ -806,7 +808,8 @@ function openReauthGate(reasons: string[], onResult: (passed: boolean) => void):
           onResult(value.trim().toUpperCase() === 'CONFIRM');
         },
       },
-    ]
+    ],
+    { html: true },
   );
 }
 

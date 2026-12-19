@@ -29,6 +29,7 @@ export interface RetirementProjectionInput {
   currentAge: number;
   retirementAge: number;
   lifeExpectancy: number;
+  /** Annual rupees as passed by callers (stored monthly x12); the engine grows it by inflation. */
   monthlyExpenses: number;
   annualInflation: number;
   expectedReturn: number;
@@ -63,6 +64,7 @@ export interface RetirementAssetValues {
 export interface DefaultRetirementProjectionInput extends RetirementAssetValues {
   liabilities: number;
   currentAge: number;
+  /** Annual rupees as passed by callers (stored monthly x12); the engine grows it by inflation. */
   monthlyExpenses: number;
   monthlyContribution: number;
   taxRate: number;
