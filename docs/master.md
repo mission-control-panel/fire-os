@@ -145,6 +145,13 @@ already use the `goals`/`liquidationRules` shape pass through untouched. `mergeS
 sections, unions milestones and `goals`/`liquidationRules` by id, deduplicates
 history dates, and keeps metadata explicit.
 
+**Known double-count (latent)**: `mf` and `sip` are separate `SIPFund` maps and are
+both valued in KPIs (`totalNetWorth` in `src/modules/dashboard/kpis.ts` sums both
+maps independently). If the same underlying fund exists in both maps it will count
+twice. CAS import only indexes `sip` by normalized name, so pre-existing `mf`
+entries are not deduped. Documented in `B3-mf-sip-double-count.md`; fix requires
+owner approval (finance math change).
+
 The optional `transactionLedger` section is a versioned, bounded append-only
 contract from `src/lib/transaction-ledger.ts`. It stores money as integer paise
 and quantities as integer micro-units, keeps cost provenance explicit, and is
@@ -589,6 +596,21 @@ failure leaves portfolio unchanged. See [AI reference](ai.md#full-request-trace-
   is treated as zero rather than guessed. Crash levels are recommendations only
   and never create orders. Allocation drift uses the same validated target-band calculation in
   the calculator, dashboard, plan and Assistant context.
+- **Date handling**: user-facing dates use `localISODate()`/`localISOMonth()` in
+  `src/lib/formatters.ts` (local calendar day/month); UTC cache keys and
+  API-constructed dates remain UTC. This eliminates the IST 00:00–05:30 day-shift
+  bug from `toISOString().slice(0,10)`. Regression test in
+  `src/lib/formatters.test.ts`.
+- **Security audits completed (Dec 2026)**: `S4-innerHTML-audit.md` (24 sites, 1 live
+  React bundle fully escaped; all high-risk legacy `innerHTML` escaped; `escapeHtml`
+  widened to `unknown` for String coercion), `S6-firestore-rules-audit.md` (20/20
+  emulator tests, UID isolation confirmed), `S7-disclosure.md` (OpenRouter data flow),
+  `S8-S9-console-localstorage-audit.md` (no PAN/secrets/tokens in localStorage;
+  `logger.ts` gates prod; esop/currency `console.log` financial data local-only),
+  `S10-firebase-appcheck-audit.md` (App Check not enabled; needs owner
+  `VITE_FIREBASE_RECAPTCHA_SITE_KEY`), `S11-mcp-config-review.md` (`.codex/config.toml`
+  no secrets, all three servers relevant), `B3-mf-sip-double-count.md` (latent
+  double-count confirmed, needs owner approval).
 
 ## Build, route and test paths
 

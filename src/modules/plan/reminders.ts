@@ -2,6 +2,7 @@
 import type { FireOSState } from '../../types/state';
 import { checkWatchdogRules } from '../watchdog/fund-manager-alerts';
 import { nextEmiDate } from '../loans/loan-engine';
+import { localISODate } from '../../lib/formatters';
 
 export type ReminderKind = 'fd' | 'rd' | 'insurance' | 'loan' | 'tax' | 'swp' | 'goal' | 'watchdog' | 'gov' | 'gold' | 'todo';
 export type ReminderPriority = 'overdue' | 'due-soon' | 'upcoming';
@@ -77,7 +78,7 @@ export function generateReminders(state: FireOSState, now = new Date()): Reminde
     if (goal.targetDate) push({ id: `goal-${goal.id}`, kind: 'goal', title: `Goal target: ${goal.name}`, dueDate: `${goal.targetDate}-01`, amount: goal.targetToday, detail: goal.kind });
   }
   for (const alert of checkWatchdogRules(state.watchdogRules ?? [])) {
-    out.push({ id: `watchdog-${alert.fund}-${alert.type}`, kind: 'watchdog', title: alert.message, dueDate: now.toISOString().slice(0, 10), detail: alert.action, priority: alert.severity === 'critical' || alert.severity === 'high' ? 'overdue' : 'due-soon' });
+    out.push({ id: `watchdog-${alert.fund}-${alert.type}`, kind: 'watchdog', title: alert.message, dueDate: localISODate(now), detail: alert.action, priority: alert.severity === 'critical' || alert.severity === 'high' ? 'overdue' : 'due-soon' });
   }
 
   const rank: Record<ReminderPriority, number> = { overdue: 0, 'due-soon': 1, upcoming: 2 };

@@ -501,7 +501,7 @@ function renderSWPScheduler(): string {
       <div class="calc-input-group">
         <label>Fund Redemption Order</label>
         <select id="fund-order" multiple style="height: 120px;">
-          ${fundBuckets.map((b) => `<option value="${b.id}" ${fundOrder.indexOf(b.id) >= 0 ? 'selected' : ''}>${b.label || b.id}</option>`).join('')}
+          ${fundBuckets.map((b) => `<option value="${b.id}" ${fundOrder.indexOf(b.id) >= 0 ? 'selected' : ''}>${escapeHtml(b.label || b.id)}</option>`).join('')}
         </select>
       </div>
 

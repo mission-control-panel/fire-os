@@ -89,6 +89,21 @@ export function formatPercentage(value: number, decimals: number = 0): string {
 }
 
 /**
+ * Local calendar date as YYYY-MM-DD.
+ * Use this instead of `new Date().toISOString().slice(0, 10)` for user-facing
+ * dates: toISOString() reports the UTC day, which shows yesterday for IST
+ * users between 00:00 and 05:30.
+ */
+export function localISODate(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Local calendar month as YYYY-MM (same day-shift caveat as localISODate). */
+export function localISOMonth(date: Date = new Date()): string {
+  return localISODate(date).slice(0, 7);
+}
+
+/**
  * Format ISO date string to DD/MM/YYYY format
  * @param isoString - ISO date string (e.g., "2024-12-25T10:30:00Z")
  * @returns Formatted date string (e.g., "25/12/2024")

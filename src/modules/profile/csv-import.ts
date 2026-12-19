@@ -8,6 +8,7 @@ import {
   persistedPortfolioSchema,
   type FireOSState,
 } from '../../types/state';
+import { localISODate } from '../../lib/formatters';
 
 /** Explicit apply choice the user must make before any save can happen. */
 export type CsvImportMode = 'merge' | 'replace';
@@ -275,8 +276,8 @@ export function parsePortfolioCsv(text: string): CsvImportPreview {
         const count = nextCount(counts, 'rd');
         if (count > MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} RDs can be imported.`); return; }
         // Export has no rate/date columns; imported RDs start today with a 12-month horizon.
-        const today = new Date().toISOString().slice(0, 10);
-        const maturity = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+        const today = localISODate();
+        const maturity = localISODate(new Date(Date.now() + 365 * 86_400_000));
         (draft.rd ??= {})[`rd${count}`] = { bank: name, monthlyAmount, ratePercent: 0, startDate: today, maturityDate: maturity };
         break;
       }
@@ -286,8 +287,8 @@ export function parsePortfolioCsv(text: string): CsvImportPreview {
         if (grams === null || amount === null) return;
         const gold = (draft.gold ??= { sgb: [], physical: [] });
         if (gold.sgb.length >= MAX_NAMED_ENTRIES) { push('Name', `At most ${MAX_NAMED_ENTRIES} SGB tranches can be imported.`); return; }
-        const today = new Date().toISOString().slice(0, 10);
-        const maturity = new Date(Date.now() + 8 * 365 * 86_400_000).toISOString().slice(0, 10);
+        const today = localISODate();
+        const maturity = localISODate(new Date(Date.now() + 8 * 365 * 86_400_000));
         gold.sgb.push({ tranche: name, grams, purchasePricePerGram: grams > 0 ? amount / grams : 0, issueDate: today, maturityDate: maturity });
         break;
       }

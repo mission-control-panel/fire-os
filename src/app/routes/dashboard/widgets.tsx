@@ -9,7 +9,7 @@
  */
 import { useState } from 'react';
 import { Button, Card, CardTitle, Dialog, FieldLabel, Input } from '../../ui';
-import { formatCurrency } from '../../../lib/formatters';
+import { formatCurrency, localISODate, localISOMonth } from '../../../lib/formatters';
 import { addExpense, budgetVsActual, calculateExpenseRate, DEFAULT_EXPENSE_CATEGORIES, expenseByCategory, type Expense } from '../../../modules/trackers/expense-tracker';
 import { analyticsHoldingsFromState, diversificationScore, fundVerdicts } from '../../../modules/analytics/verdicts';
 import { concentration, currencyExposure, expenseRatio, sectorExposure } from '../../../modules/analytics/investment-analytics';
@@ -188,7 +188,7 @@ export function RemindersPreview({ state }: { state: FireOSState }) {
 
 /** Planned-vs-actual budget for the current month. */
 export function BudgetSummary({ state }: { state: FireOSState }) {
-  const month = new Date().toISOString().slice(0, 7);
+  const month = localISOMonth();
   const rows = budgetVsActual(state.expenses ?? [], state.budgets ?? {}, month);
   if (rows.length === 0) return null;
   return (
@@ -207,7 +207,7 @@ export function ExpenseTracker({ state }: { state: FireOSState }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<string>('SWP');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localISODate());
   const [error, setError] = useState<string | null>(null);
   const [filterCategory, setFilterCategory] = useState<string>('all');
 

@@ -3,7 +3,7 @@
  * Manages user portfolio data, holdings forms, CAS PDF import, and Firestore sync
  */
 
-import { formatCurrency } from '../../lib/formatters';
+import { formatCurrency, localISODate } from '../../lib/formatters';
 import { escapeHtml } from '@/lib/sanitize';
 import { createFeatureContext, type FeatureContext } from '../../core/feature-context';
 import { extractCASItems, parseCASItems, CasPasswordRequiredError } from './pdf-parser';
@@ -71,24 +71,24 @@ export function renderProfile(container: HTMLElement, context: FeatureContext = 
         <form id="profile-form" class="profile-form">
           <div class="form-group">
             <label for="name">Name</label>
-            <input type="text" id="name" placeholder="Your name" value="${D.profile.name || ''}">
+            <input type="text" id="name" placeholder="Your name" value="${escapeHtml(D.profile.name || '')}">
           </div>
           <div class="form-group">
             <label for="date-of-birth">Date of Birth</label>
-            <input type="date" id="date-of-birth" value="${D.profile.dateOfBirth || ''}" max="${new Date().toISOString().slice(0, 10)}">
+            <input type="date" id="date-of-birth" value="${escapeHtml(D.profile.dateOfBirth || '')}" max="${localISODate()}">
           </div>
           <div class="form-group">
             <label for="expenses">Monthly Expenses (₹)</label>
-            <input type="number" id="expenses" placeholder="Monthly expenses" value="${D.profile.annualExpenses || ''}">
+            <input type="number" id="expenses" placeholder="Monthly expenses" value="${escapeHtml(D.profile.annualExpenses || '')}">
             <p class="form-hint">Your average monthly household spend. Annual figures in Plan, Dashboard and Calculators are this value × 12.</p>
           </div>
           <div class="form-group">
             <label for="fi-target">FI Target (₹)</label>
-            <input type="number" id="fi-target" placeholder="e.g., 30000000 (₹3Cr)" value="${D.profile.fiTarget || ''}">
+            <input type="number" id="fi-target" placeholder="e.g., 30000000 (₹3Cr)" value="${escapeHtml(D.profile.fiTarget || '')}">
           </div>
           <div class="form-group">
             <label for="monthly-income">Monthly Income (₹)</label>
-            <input type="number" id="monthly-income" placeholder="Monthly income" value="${D.profile.monthlyIncome || ''}">
+            <input type="number" id="monthly-income" placeholder="Monthly income" value="${escapeHtml(D.profile.monthlyIncome || '')}">
           </div>
           <div class="form-group">
             <label for="tax-slab-rate">Income Tax Slab (%)</label>
@@ -315,23 +315,23 @@ function renderSIPFields(): string {
     html += `
           <tr style="border-bottom: 1px solid var(--border-primary); transition: background-color 0.2s;">
             <td style="padding: 8px 16px;">
-              <input type="text" class="sip-name" data-index="${i}" list="sip-schemes-${i}" placeholder="Fund name" value="${sip?.name || ''}" style="width: 100%; flex: 1; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="text" class="sip-name" data-index="${i}" list="sip-schemes-${i}" placeholder="Fund name" value="${escapeHtml(sip?.name || '')}" style="width: 100%; flex: 1; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
               <datalist id="sip-schemes-${i}"></datalist>
             </td>
             <td style="padding: 8px 16px;">
-              <input type="text" class="sip-code" data-index="${i}" placeholder="Code" value="${sip?.schemeCode || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="text" class="sip-code" data-index="${i}" placeholder="Code" value="${escapeHtml(sip?.schemeCode || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
             </td>
             <td style="padding: 8px 16px;">
-              <input type="number" class="sip-units" data-index="${i}" placeholder="Units" value="${sip?.units || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="number" class="sip-units" data-index="${i}" placeholder="Units" value="${escapeHtml(sip?.units || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
             </td>
             <td style="padding: 8px 16px;">
-              <input type="number" class="sip-amount" data-index="${i}" placeholder="₹0" value="${sip?.monthlyAmount || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="number" class="sip-amount" data-index="${i}" placeholder="₹0" value="${escapeHtml(sip?.monthlyAmount || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
             </td>
             <td style="padding: 8px 16px;">
-              <input type="text" class="sip-start" data-index="${i}" placeholder="YYYY-MM" value="${sip?.startDate || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="text" class="sip-start" data-index="${i}" placeholder="YYYY-MM" value="${escapeHtml(sip?.startDate || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
             </td>
             <td style="padding: 8px 16px;">
-              <input type="number" class="sip-cost-basis" data-index="${i}" placeholder="Optional" value="${sip?.costBasis || ''}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+              <input type="number" class="sip-cost-basis" data-index="${i}" placeholder="Optional" value="${escapeHtml(sip?.costBasis || '')}" style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
             </td>
           </tr>
     `;
@@ -387,7 +387,7 @@ function renderOtherHoldingsFields(): string {
                   <input type="text" class="other-holding-name profile-editable-field ${editingOtherHoldingIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" placeholder="e.g. Gold, Crypto" value="${escapeHtml(holding?.name || '')}" ${editingOtherHoldingIndices.has(index) ? '' : 'readonly'} style="width: 100%; min-width: 200px; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
                 </td>
                 <td style="padding: 8px 16px;">
-                  <input type="number" class="other-holding-amount profile-editable-field ${editingOtherHoldingIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" min="0" step="0.01" placeholder="₹0" value="${holding?.amount || ''}" ${editingOtherHoldingIndices.has(index) ? '' : 'readonly'} style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
+                  <input type="number" class="other-holding-amount profile-editable-field ${editingOtherHoldingIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" min="0" step="0.01" placeholder="₹0" value="${escapeHtml(holding?.amount || '')}" ${editingOtherHoldingIndices.has(index) ? '' : 'readonly'} style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
                 </td>
                 <td style="padding: 8px 16px;">
                   <input type="number" class="other-holding-return profile-editable-field ${editingOtherHoldingIndices.has(index) ? 'is-editing' : 'is-readonly'}" data-index="${index}" min="0" max="100" step="0.1" placeholder="0" value="${holding?.annualReturn ?? ''}" ${editingOtherHoldingIndices.has(index) ? '' : 'readonly'} style="width: 100%; padding: 8px; border: 1px solid var(--border-primary); border-radius: 4px; background: var(--input-bg); color: var(--input-text); font-variant-numbers: tabular-nums;">
@@ -414,23 +414,23 @@ function renderDepositsGoldFields(): string {
   const goldValue = valueGold(D.gold ?? { sgb: [], physical: [] }, null);
   rows.push(`<p class="form-hint">Gold at purchase cost: ${formatCurrency(goldValue.totalValue)} (${goldValue.pureGrams.toFixed(1)}g pure). Live spot pricing appears on Dashboard when the Worker gold feed is reachable.</p>`);
   for (const [key, rd] of Object.entries(D.rd ?? {})) {
-    rows.push(`<div class="form-group"><label>RD — ${escapeHtml(rd.bank || key)}</label><input type="text" class="rd-bank" data-key="${escapeHtml(key)}" value="${escapeHtml(rd.bank)}" placeholder="Bank"><input type="number" class="rd-monthly" data-key="${escapeHtml(key)}" min="0" value="${rd.monthlyAmount}" placeholder="Monthly ₹"><input type="number" class="rd-rate" data-key="${escapeHtml(key)}" min="0" max="100" step="0.1" value="${rd.ratePercent}" placeholder="Rate %"><input type="date" class="rd-start" data-key="${escapeHtml(key)}" value="${rd.startDate}"><input type="date" class="rd-maturity" data-key="${escapeHtml(key)}" value="${rd.maturityDate}"></div>`);
+    rows.push(`<div class="form-group"><label>RD — ${escapeHtml(rd.bank || key)}</label><input type="text" class="rd-bank" data-key="${escapeHtml(key)}" value="${escapeHtml(rd.bank)}" placeholder="Bank"><input type="number" class="rd-monthly" data-key="${escapeHtml(key)}" min="0" value="${rd.monthlyAmount}" placeholder="Monthly ₹"><input type="number" class="rd-rate" data-key="${escapeHtml(key)}" min="0" max="100" step="0.1" value="${rd.ratePercent}" placeholder="Rate %"><input type="date" class="rd-start" data-key="${escapeHtml(key)}" value="${escapeHtml(rd.startDate)}"><input type="date" class="rd-maturity" data-key="${escapeHtml(key)}" value="${escapeHtml(rd.maturityDate)}"></div>`);
   }
   for (const [i, sgb] of (D.gold?.sgb ?? []).entries()) {
-    rows.push(`<div class="form-group"><label>SGB ${i + 1} — ${escapeHtml(sgb.tranche)}</label><input type="text" class="sgb-tranche" data-index="${i}" value="${escapeHtml(sgb.tranche)}" placeholder="Tranche"><input type="number" class="sgb-grams" data-index="${i}" min="0" step="0.001" value="${sgb.grams}" placeholder="Grams"><input type="number" class="sgb-price" data-index="${i}" min="0" value="${sgb.purchasePricePerGram}" placeholder="Buy ₹/g"><input type="date" class="sgb-issue" data-index="${i}" value="${sgb.issueDate}"><input type="date" class="sgb-maturity" data-index="${i}" value="${sgb.maturityDate}"></div>`);
+    rows.push(`<div class="form-group"><label>SGB ${i + 1} — ${escapeHtml(sgb.tranche)}</label><input type="text" class="sgb-tranche" data-index="${i}" value="${escapeHtml(sgb.tranche)}" placeholder="Tranche"><input type="number" class="sgb-grams" data-index="${i}" min="0" step="0.001" value="${sgb.grams}" placeholder="Grams"><input type="number" class="sgb-price" data-index="${i}" min="0" value="${sgb.purchasePricePerGram}" placeholder="Buy ₹/g"><input type="date" class="sgb-issue" data-index="${i}" value="${escapeHtml(sgb.issueDate)}"><input type="date" class="sgb-maturity" data-index="${i}" value="${escapeHtml(sgb.maturityDate)}"></div>`);
   }
   for (const [i, item] of (D.gold?.physical ?? []).entries()) {
     rows.push(`<div class="form-group"><label>Physical gold ${i + 1} — ${escapeHtml(item.label || item.kind)}</label><input type="text" class="pg-label" data-index="${i}" value="${escapeHtml(item.label ?? '')}" placeholder="Label"><input type="number" class="pg-grams" data-index="${i}" min="0" step="0.001" value="${item.grams}" placeholder="Grams"><input type="number" class="pg-karat" data-index="${i}" min="0" max="24" step="0.5" value="${item.purityKarat}" placeholder="Karat"><input type="number" class="pg-price" data-index="${i}" min="0" value="${item.purchasePrice ?? ''}" placeholder="Purchase ₹"><input type="text" class="pg-storage" data-index="${i}" value="${escapeHtml(item.storageLocation ?? '')}" placeholder="Storage (locker/home)"></div>`);
   }
   for (const [i, scheme] of (D.govSchemes ?? []).entries()) {
-    rows.push(`<div class="form-group"><label>Gov scheme ${i + 1} — ${escapeHtml(scheme.scheme)}</label><select class="gov-kind" data-index="${i}">${['PPF', 'SSY', 'NSC', 'MIS', 'other'].map((k) => `<option ${k === scheme.scheme ? 'selected' : ''}>${k}</option>`).join('')}</select><input type="number" class="gov-balance" data-index="${i}" min="0" value="${scheme.balance}" placeholder="Balance ₹"><input type="number" class="gov-rate" data-index="${i}" min="0" max="100" step="0.1" value="${scheme.ratePercent ?? ''}" placeholder="Rate %"><input type="date" class="gov-maturity" data-index="${i}" value="${scheme.maturityDate ?? ''}"></div>`);
+    rows.push(`<div class="form-group"><label>Gov scheme ${i + 1} — ${escapeHtml(scheme.scheme)}</label><select class="gov-kind" data-index="${i}">${['PPF', 'SSY', 'NSC', 'MIS', 'other'].map((k) => `<option ${k === scheme.scheme ? 'selected' : ''}>${k}</option>`).join('')}</select><input type="number" class="gov-balance" data-index="${i}" min="0" value="${scheme.balance}" placeholder="Balance ₹"><input type="number" class="gov-rate" data-index="${i}" min="0" max="100" step="0.1" value="${scheme.ratePercent ?? ''}" placeholder="Rate %"><input type="date" class="gov-maturity" data-index="${i}" value="${escapeHtml(scheme.maturityDate ?? '')}"></div>`);
   }
   for (const [i, account] of (D.retirementAccounts ?? []).entries()) {
     rows.push(`<div class="form-group"><label>Retirement ${i + 1} — ${escapeHtml(account.label)}</label><select class="ret-kind" data-index="${i}">${['EPF', 'VPF', 'NPS', 'other'].map((k) => `<option ${k === account.kind ? 'selected' : ''}>${k}</option>`).join('')}</select><input type="text" class="ret-label" data-index="${i}" value="${escapeHtml(account.label)}" placeholder="Label"><input type="number" class="ret-balance" data-index="${i}" min="0" value="${account.balance}" placeholder="Balance ₹"><input type="number" class="ret-monthly" data-index="${i}" min="0" value="${account.monthlyContribution ?? ''}" placeholder="Monthly ₹"><input type="number" class="ret-rate" data-index="${i}" min="0" max="100" step="0.1" value="${account.ratePercent ?? ''}" placeholder="Rate %"></div>`);
   }
   for (const [i, property] of (D.realty ?? []).entries()) {
     const cagr = realtyCagr(property.purchasePrice, property.purchaseDate, property.currentValue);
-    rows.push(`<div class="form-group"><label>Property ${i + 1} — ${escapeHtml(property.name)}${cagr !== null ? ` (CAGR ${cagr.toFixed(1)}%)` : ''}</label><input type="text" class="realty-name" data-index="${i}" value="${escapeHtml(property.name)}" placeholder="Name"><select class="realty-kind" data-index="${i}">${['plot', 'flat', 'house', 'commercial', 'farmland', 'other'].map((k) => `<option ${k === property.kind ? 'selected' : ''}>${k}</option>`).join('')}</select><input type="number" class="realty-buy" data-index="${i}" min="0" value="${property.purchasePrice}" placeholder="Purchase ₹"><input type="date" class="realty-date" data-index="${i}" value="${property.purchaseDate ?? ''}"><input type="number" class="realty-value" data-index="${i}" min="0" value="${property.currentValue}" placeholder="Current ₹"><input type="text" class="realty-city" data-index="${i}" value="${escapeHtml(property.city ?? '')}" placeholder="City"></div>`);
+    rows.push(`<div class="form-group"><label>Property ${i + 1} — ${escapeHtml(property.name)}${cagr !== null ? ` (CAGR ${cagr.toFixed(1)}%)` : ''}</label><input type="text" class="realty-name" data-index="${i}" value="${escapeHtml(property.name)}" placeholder="Name"><select class="realty-kind" data-index="${i}">${['plot', 'flat', 'house', 'commercial', 'farmland', 'other'].map((k) => `<option ${k === property.kind ? 'selected' : ''}>${k}</option>`).join('')}</select><input type="number" class="realty-buy" data-index="${i}" min="0" value="${property.purchasePrice}" placeholder="Purchase ₹"><input type="date" class="realty-date" data-index="${i}" value="${escapeHtml(property.purchaseDate ?? '')}"><input type="number" class="realty-value" data-index="${i}" min="0" value="${property.currentValue}" placeholder="Current ₹"><input type="text" class="realty-city" data-index="${i}" value="${escapeHtml(property.city ?? '')}" placeholder="City"></div>`);
   }
   if (rows.length === 1) rows.push('<p class="form-hint">No RD/gold/scheme/property entries yet. Use “+ Add entry” to add one of each type in order: RD, SGB, physical gold, gov scheme, retirement account, property.</p>');
   return rows.join('');
@@ -462,7 +462,7 @@ function renderLiabilityFields(): string {
       </div>
       <div class="form-group">
         <label for="liability-amount-${index}">Amount (INR)</label>
-        <input id="liability-amount-${index}" class="liability-amount profile-editable-field ${editing ? 'is-editing' : 'is-readonly'}" data-index="${index}" type="number" min="0" step="0.01" placeholder="Amount (INR)" value="${liability?.amount || ''}" ${editing ? '' : 'readonly'}>
+        <input id="liability-amount-${index}" class="liability-amount profile-editable-field ${editing ? 'is-editing' : 'is-readonly'}" data-index="${index}" type="number" min="0" step="0.01" placeholder="Amount (INR)" value="${escapeHtml(liability?.amount || '')}" ${editing ? '' : 'readonly'}>
       </div>
       <div class="form-group">
         <label for="liability-rate-${index}">Rate % p.a. (optional)</label>
@@ -646,8 +646,8 @@ function attachProfileHandlers(context: FeatureContext) {
   });
   document.getElementById('expense-categories-input')?.addEventListener('blur', debounceProfileSave);
   document.getElementById('add-deposit-gold-btn')?.addEventListener('click', () => {
-    const today = new Date().toISOString().slice(0, 10);
-    const inYear = new Date(Date.now() + 365 * 86_400_000).toISOString().slice(0, 10);
+    const today = localISODate();
+    const inYear = localISODate(new Date(Date.now() + 365 * 86_400_000));
     D.rd ??= {}; D.gold ??= { sgb: [], physical: [] }; D.govSchemes ??= []; D.retirementAccounts ??= []; D.realty ??= [];
     // Add one of each type per click (capped), then re-render for editing.
     const rdKey = `rd${Object.keys(D.rd).length + 1}`;
@@ -795,7 +795,7 @@ function attachProfileHandlers(context: FeatureContext) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fire-os-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `fire-os-backup-${localISODate()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     const exportedAt = new Date().toISOString();
@@ -850,7 +850,7 @@ function attachProfileHandlers(context: FeatureContext) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fire-os-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `fire-os-portfolio-${localISODate()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   });
@@ -1129,8 +1129,8 @@ export async function saveProfile(): Promise<boolean> {
         tranche: el.value.trim() || `SGB ${i + 1}`,
         grams: numVal(`.sgb-grams[data-index="${i}"]`) ?? 0,
         purchasePricePerGram: numVal(`.sgb-price[data-index="${i}"]`) ?? 0,
-        issueDate: strVal(`.sgb-issue[data-index="${i}"]`) || new Date().toISOString().slice(0, 10),
-        maturityDate: strVal(`.sgb-maturity[data-index="${i}"]`) || new Date(Date.now() + 8 * 365 * 86_400_000).toISOString().slice(0, 10),
+        issueDate: strVal(`.sgb-issue[data-index="${i}"]`) || localISODate(),
+        maturityDate: strVal(`.sgb-maturity[data-index="${i}"]`) || localISODate(new Date(Date.now() + 8 * 365 * 86_400_000)),
       })).filter((s) => s.grams > 0);
     }
     if (document.querySelector('.pg-grams')) {
@@ -1451,7 +1451,7 @@ export async function saveProfile(): Promise<boolean> {
               ? fund.startDate
               : /^\d{4}-\d{2}$/.test(fund.startDate || '')
                 ? `${fund.startDate}-01`
-                : new Date().toISOString().slice(0, 10);
+                : localISODate();
             const base = {
               id: `profile:${instrumentId}:${date}`,
               date,
@@ -1538,11 +1538,11 @@ async function handlePDFImport(event: Event) {
     const modal = document.getElementById('pdf-confirmation');
     const preview = document.getElementById('pdf-preview');
     if (modal && preview) {
-      let html = `<h4>Detected Holdings (as on ${result.asOnDate}):</h4>`;
-      html += `<p><strong>${result.investor.name}</strong> | PAN: ${result.investor.pan}</p>`;
+      let html = `<h4>Detected Holdings (as on ${escapeHtml(String(result.asOnDate))}):</h4>`;
+      html += `<p><strong>${escapeHtml(result.investor.name)}</strong> | PAN: ${escapeHtml(result.investor.pan)}</p>`;
       html += '<h5>Mutual Funds:</h5>';
       soaHoldings.forEach(h => {
-        html += `<p>${h.schemeName}: ${Math.round(h.balanceUnits)} units`;
+        html += `<p>${escapeHtml(h.schemeName)}: ${Math.round(h.balanceUnits)} units`;
         html += ` | Invested: ₹${Math.round(h.investedValue).toLocaleString('en-IN')}`;
         html += ` | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
       });

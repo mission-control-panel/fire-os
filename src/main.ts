@@ -275,29 +275,40 @@ function setupBackgroundNAVRefresh() {
     const uid = appState.currentUser?.uid ?? null;
     try {
       const sipsToFetch = Object.entries(appState.sip).filter(([, fund]) => fund.units && fund.units > 0);
-      let updated = false;
-      for (const [, fund] of sipsToFetch) {
-        if ((appState.currentUser?.uid ?? null) !== uid) return;
-        const schemeCode = fund.schemeCode;
-        if (schemeCode) {
+      if (sipsToFetch.length === 0) return;
+
+      // Parallel fetch to reduce wall-clock latency
+      type NavUpdate = { schemeCode: string; newNav: number };
+      const updates: NavUpdate[] = [];
+      await Promise.all(
+        sipsToFetch.map(async ([, fund]) => {
+          if ((appState.currentUser?.uid ?? null) !== uid) return;
+          const schemeCode = fund.schemeCode;
+          if (!schemeCode) return;
           try {
             const oldNav = appState.nav[schemeCode]?.nav;
             const newNav = await fetchNAV(schemeCode);
             if ((appState.currentUser?.uid ?? null) !== uid) return;
             if (newNav !== oldNav && newNav !== null) {
-              appState.nav[schemeCode] = {
-                schemeCode,
-                nav: newNav,
-                timestamp: new Date().toISOString(),
-                ttl: CONFIG.cacheTtl.nav,
-              };
-              updated = true;
+              updates.push({ schemeCode, newNav });
             }
           } catch (e) {
             console.warn(`[Background Refresh] Failed for scheme ${schemeCode}:`, e);
           }
-        }
-        await new Promise(resolve => setTimeout(resolve, 100));
+        })
+      );
+
+      // Apply results sequentially to maintain state consistency
+      let updated = false;
+      for (const update of updates) {
+        if ((appState.currentUser?.uid ?? null) !== uid) return;
+        appState.nav[update.schemeCode] = {
+          schemeCode: update.schemeCode,
+          nav: update.newNav,
+          timestamp: new Date().toISOString(),
+          ttl: CONFIG.cacheTtl.nav,
+        };
+        updated = true;
       }
 
       if (updated && (appState.currentUser?.uid ?? null) === uid) {

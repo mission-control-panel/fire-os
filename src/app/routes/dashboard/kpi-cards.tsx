@@ -1,5 +1,5 @@
 import { Card, Table, TableBody, TableCell, TableRow } from '../../ui';
-import { formatCurrency, formatPercentage } from '../../../lib/formatters';
+import { formatCurrency, formatPercentage, localISODate } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
 import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
@@ -112,6 +112,8 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
     taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
     dataComplete: !netWorth.valuation.hasUnknownValues,
     assumptions,
+    retirementAge: state.profile.retirementAge ?? undefined,
+    lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
   });
   const label = projection.status === 'projected'
     ? 'On track under assumptions'
@@ -250,7 +252,7 @@ function GoalProgressCard({ goal, today }: { goal: Goal; today: string }) {
 /** Progress cards for each user-defined planning goal. */
 function GoalCards({ state }: { state: FireOSState }) {
   if (state.goals.length === 0) return null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localISODate();
   return (
     <>
       {state.goals.map((goal) => (

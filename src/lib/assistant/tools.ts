@@ -8,6 +8,7 @@ import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { portfolioSafetyReport } from '../../modules/financial-safety/safety-engine';
 import { projectDefaultRetirement } from '../../modules/retirement/retirement-engine';
 import { planGoal } from '../../modules/plan/goal-planning';
+import { localISODate } from '../formatters';
 
 export const ASSISTANT_TOOL_NAMES = [
   'portfolio_summary', 'allocation_drift', 'emergency_runway', 'retirement_projection', 'goals_progress', 'insurance_gap', 'todos_list',
@@ -54,6 +55,8 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
         monthlyContribution: Object.values(state.sip).reduce((s, f) => s + num(f.monthlyAmount), 0),
         taxRate: Math.min(0.99, Math.max(0, num(state.profile.taxSlabRate) / 100)),
         dataComplete: !valuation.hasUnknownValues,
+        retirementAge: state.profile.retirementAge ?? undefined,
+        lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
       });
       return { tool: 'retirement_projection', ok: projection.status !== 'unavailable', provenance, data: { status: projection.status, uncertainty: projection.uncertainty } };
     }
@@ -73,7 +76,7 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
       } };
     }
     case 'todos_list': {
-      const today = new Date().toISOString().slice(0, 10);
+      const today = localISODate();
       const open = (state.todos ?? []).filter((t) => !t.done);
       return { tool: 'todos_list', ok: true, provenance: { source: 'fire-os task list (Plan > My tasks)', valuationStatus: 'complete' }, data: {
         openCount: open.length,

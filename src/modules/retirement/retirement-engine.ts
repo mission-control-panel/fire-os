@@ -69,6 +69,10 @@ export interface DefaultRetirementProjectionInput extends RetirementAssetValues 
   dataComplete: boolean;
   /** User assumptions (fractions); defaults 10% return / 6% inflation / 4% withdrawal / 10% step-up. */
   assumptions?: { expectedReturn?: number; inflation?: number; withdrawalRate?: number; sipStepUp?: number };
+  /** Planned retirement age (defaults to age + 25 if not set). */
+  retirementAge?: number | null;
+  /** Expected life expectancy (defaults to 85 if not set). */
+  lifeExpectancy?: number | null;
 }
 
 export interface RetirementProjection {
@@ -155,8 +159,8 @@ export function projectDefaultRetirement(input: DefaultRetirementProjectionInput
     assets: retirementAssetsFromValues(input),
     liabilities: input.liabilities,
     currentAge: input.currentAge,
-    retirementAge: Math.max(input.currentAge, input.currentAge + 10),
-    lifeExpectancy: 85,
+    retirementAge: input.retirementAge ?? Math.max(input.currentAge + 25, input.currentAge + 10),
+    lifeExpectancy: input.lifeExpectancy ?? 85,
     annualExpenses: input.annualExpenses,
     annualInflation: input.assumptions?.inflation ?? 0.06,
     expectedReturn: input.assumptions?.expectedReturn ?? 0.1,

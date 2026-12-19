@@ -151,7 +151,9 @@ describe('executeMonthlyWithdrawal', () => {
       nav: { 122639: { schemeCode: '122639', ...FRESH_NAV } },
       expenses: [],
     };
-    await recordMonthlyWithdrawal(state, 'swp:2026-02', new Date('2026-02-28T23:59:59Z'));
+    // Local components: 23:59:59 on 28 Feb must stay 28 Feb in every timezone
+    // (the UTC instant would already be 1 Mar for IST users).
+    await recordMonthlyWithdrawal(state, 'swp:2026-02', new Date(2026, 1, 28, 23, 59, 59));
     expect(state.expenses[0].date).toBe('2026-02-28');
   });
 

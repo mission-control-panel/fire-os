@@ -188,6 +188,10 @@ export interface PortfolioProfile {
     withdrawalRate?: number;
     sipStepUp?: number;
   };
+  /** Planned retirement age (defaults to age + 25 if not set). */
+  retirementAge?: number | null;
+  /** Expected life expectancy (defaults to 85 if not set). */
+  lifeExpectancy?: number | null;
 }
 
 export const DEFAULT_ASSUMPTIONS = {

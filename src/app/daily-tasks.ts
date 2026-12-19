@@ -3,6 +3,7 @@ import type { ToastType } from '../modules/ui/Toast';
 import { totalNetWorth } from '../modules/dashboard/kpis';
 import { checkNewMilestones } from '../modules/plan/milestones';
 import { generateReminders } from '../modules/plan/reminders';
+import { localISODate } from '../lib/formatters';
 
 /** Side effects the daily runner needs from the app shell. */
 export interface DailyTaskDeps {
@@ -20,7 +21,7 @@ export function createDailyTaskRunner(deps: DailyTaskDeps): (state: FireOSState)
     try {
       const nw = totalNetWorth(state);
       const operationDate = new Date();
-      const today = operationDate.toISOString().substring(0, 10);
+      const today = localISODate(operationDate);
       let stateChanged = false;
 
       // Net worth history snapshot (only if we actually have data to record)
