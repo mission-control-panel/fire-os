@@ -1550,20 +1550,20 @@ async function handlePDFImport(event: Event) {
       if (dematHoldings.length) {
         html += '<h5>Demat Holdings (not imported — ISIN unavailable in summary):</h5>';
         dematHoldings.forEach(h => {
-          html += `<p>${h.schemeName}: ${Math.round(h.balanceUnits)} units | Current: ₹${Math.round(h.marketValue).toLocaleString('en-IN')}</p>`;
+          html += `<p>${escapeHtml(h.schemeName)}: ${escapeHtml(String(Math.round(h.balanceUnits)))} units | Current: ₹${escapeHtml(String(Math.round(h.marketValue).toLocaleString('en-IN')))}</p>`;
         });
       }
-      html += `<p>Format: ${kind} — ${ledgerTransactions.length} transaction(s) will be added to the ledger${kind === 'SUMMARY' ? ' (opening balances)' : ''}</p>`;
-      for (const d of reconciliation.diagnostics) html += `<p class="form-hint">${d}</p>`;
+      html += `<p>Format: ${escapeHtml(kind)} — ${escapeHtml(String(ledgerTransactions.length))} transaction(s) will be added to the ledger${kind === 'SUMMARY' ? ' (opening balances)' : ''}</p>`;
+      for (const d of reconciliation.diagnostics) html += `<p class="form-hint">${escapeHtml(d)}</p>`;
       html += '<h5>What will change</h5>';
-      html += `<p><strong>${plan.added.length}</strong> new SIP${plan.added.length === 1 ? '' : 's'}, ` +
-        `<strong>${plan.updated.length}</strong> updated (units only — your monthly amount, start date and cost basis are kept), ` +
-        `<strong>${plan.untouched.length}</strong> unchanged.</p>`;
+      html += `<p><strong>${escapeHtml(String(plan.added.length))}</strong> new SIP${plan.added.length === 1 ? '' : 's'}, ` +
+        `<strong>${escapeHtml(String(plan.updated.length))}</strong> updated (units only — your monthly amount, start date and cost basis are kept), ` +
+        `<strong>${escapeHtml(String(plan.untouched.length))}</strong> unchanged.</p>`;
       if (plan.added.length) {
-        html += `<p class="form-hint">New: ${plan.added.map(s => s).join(', ')}</p>`;
+        html += `<p class="form-hint">New: ${escapeHtml(plan.added.map(s => s).join(', '))}</p>`;
       }
       if (plan.updated.length) {
-        html += `<p class="form-hint">Updated: ${plan.updated.map(s => s).join(', ')}</p>`;
+        html += `<p class="form-hint">Updated: ${escapeHtml(plan.updated.map(s => s).join(', '))}</p>`;
       }
       preview.innerHTML = html;
       setCasPending(result, plan, {
