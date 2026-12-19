@@ -34,7 +34,7 @@ function StatRow({ label, value, valueClass }: { label: string; value: string; v
 /** Annual income vs expenses with savings rate; parity with the legacy card. */
 export function CashflowSummary({ state }: { state: FireOSState }) {
   const annualIncome = (state.profile.monthlyIncome || 0) * 12;
-  const annualExpenses = (state.profile.annualExpenses || 0) * 12;
+  const monthlyExpenses = (state.profile.monthlyExpenses || 0) * 12;
 
   if (!annualIncome) {
     return (
@@ -46,14 +46,14 @@ export function CashflowSummary({ state }: { state: FireOSState }) {
     );
   }
 
-  const surplus = annualIncome - annualExpenses;
+  const surplus = annualIncome - monthlyExpenses;
   const savingsRate = annualIncome > 0 ? (surplus / annualIncome) * 100 : 0;
 
   return (
     <Card className="flex flex-col gap-2">
       <CardTitle>Annual Cashflow</CardTitle>
       <StatRow label="Income (post-tax estimate)" value={formatCurrency(annualIncome, 0)} />
-      <StatRow label="Expenses" value={formatCurrency(annualExpenses, 0)} />
+      <StatRow label="Expenses" value={formatCurrency(monthlyExpenses, 0)} />
       <StatRow
         label="Surplus"
         value={formatCurrency(surplus, 0)}

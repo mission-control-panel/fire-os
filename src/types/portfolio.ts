@@ -176,7 +176,7 @@ export interface PortfolioProfile {
   dateOfBirth: string;
   age: number;
   taxSlabRate: number;
-  annualExpenses: number; // monthly ₹ — legacy key name says annual; consumers multiply by 12
+  monthlyExpenses: number; // monthly ₹ — legacy key name was monthlyExpenses; consumers multiply by 12
   fiTarget: number | null; // FI corpus target; null means never entered, 0 means explicitly set to ₹0
   monthlyIncome: number;
   /** Opt-in browser notifications for reminders/stale data (app-open only). */

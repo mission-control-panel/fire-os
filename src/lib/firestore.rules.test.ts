@@ -145,7 +145,7 @@ describe('portfolio Firestore rules', () => {
     const db = testEnvironment.authenticatedContext('owner-ranges').firestore();
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 999, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
+      data: { profile: { name: 'Test', age: 999, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state/holdings/fund-1'), {
       kind: 'mf',
@@ -164,31 +164,31 @@ describe('portfolio Firestore rules', () => {
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 'unknown', annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
+      data: { profile: { name: 'Test', age: 'unknown', monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 30, annualExpenses: 1 } },
+      data: { profile: { name: 'Test', age: 30, monthlyExpenses: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 30, annualExpenses: 1000000000001, fiTarget: 1, monthlyIncome: 1 } },
+      data: { profile: { name: 'Test', age: 30, monthlyExpenses: 1000000000001, fiTarget: 1, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 30, annualExpenses: 1, fiTarget: 1000000000000001, monthlyIncome: 1 } },
+      data: { profile: { name: 'Test', age: 30, monthlyExpenses: 1, fiTarget: 1000000000000001, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'Test', age: 30, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1, extra: true } },
+      data: { profile: { name: 'Test', age: 30, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1, extra: true } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: 'x'.repeat(201), age: 30, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
+      data: { profile: { name: 'x'.repeat(201), age: 30, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,
-      data: { profile: { name: { nested: true }, age: 30, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
+      data: { profile: { name: { nested: true }, age: 30, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 } },
     }));
     await assertFails(setDoc(doc(db, 'users/owner-ranges/portfolio/state'), {
       ...validEnvelope,

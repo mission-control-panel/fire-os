@@ -553,7 +553,7 @@ function renderAssumptions(context: SanitizedContext): HTMLElement {
     ['Age band', context.ageBand],
     ['Net worth', context.netWorthRange],
     ['FI target', context.fiTargetRange],
-    ['Annual expenses', context.profileMasked.annualExpenses],
+    ['Annual expenses', context.profileMasked.monthlyExpenses],
     ['Retirement outlook', `${context.retirementProjection.status} · eligible ${context.retirementProjection.fireEligibleCorpusRange}`],
     ['Safety runway', `${context.safety.runway} · accessible ${context.safety.accessibleValueRange}`],
     ['Crash / drift', `${context.safety.crashStatus} · ${context.safety.driftActions === 'unavailable' ? 'drift unavailable' : `${context.safety.driftActions} action(s)`}`],

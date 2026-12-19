@@ -58,7 +58,7 @@ function sizedPortfolio(scale: number): FireOSState {
     name: 'Representative Investor',
     dateOfBirth: '1988-04-12',
     age: 38,
-    annualExpenses: 1_200_000,
+    monthlyExpenses: 1_200_000,
     fiTarget: 60_000_000,
     monthlyIncome: 450_000,
     taxSlabRate: 30,

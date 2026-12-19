@@ -71,9 +71,9 @@ export function assessHealth(state: FireOSState): HealthAssessment {
 
   let savingsStatus: 'green' | 'yellow' | 'red' = 'green';
   let savingsDetail = 'Savings rate is excellent (>30%).';
-  if (annualIncome > 0 && state.profile.annualExpenses > 0) {
-    const annualExpenses = (state.profile.annualExpenses || 0) * 12;
-    const savingsRate = (annualIncome - annualExpenses) / annualIncome;
+  if (annualIncome > 0 && state.profile.monthlyExpenses > 0) {
+    const monthlyExpenses = (state.profile.monthlyExpenses || 0) * 12;
+    const savingsRate = (annualIncome - monthlyExpenses) / annualIncome;
     if (savingsRate < 0.15) {
       savingsStatus = 'red';
       savingsDetail = `Savings rate is critically low at ${Math.round(savingsRate * 100)}%.`;

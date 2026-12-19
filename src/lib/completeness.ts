@@ -4,7 +4,7 @@ export function profileCompletenessPercent(state: FireOSState): number {
   const checks = [
     Boolean(state.profile.name.trim()),
     Boolean(state.profile.dateOfBirth),
-    state.profile.annualExpenses > 0,
+    state.profile.monthlyExpenses > 0,
     state.profile.fiTarget ?? 0 > 0,
     state.profile.monthlyIncome > 0,
     Object.keys(state.sip).length > 0 || Object.keys(state.mf).length > 0,

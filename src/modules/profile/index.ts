@@ -79,7 +79,7 @@ export function renderProfile(container: HTMLElement, context: FeatureContext = 
           </div>
           <div class="form-group">
             <label for="expenses">Monthly Expenses (₹)</label>
-            <input type="number" id="expenses" placeholder="Monthly expenses" value="${escapeHtml(D.profile.annualExpenses || '')}">
+            <input type="number" id="expenses" placeholder="Monthly expenses" value="${escapeHtml(D.profile.monthlyExpenses || '')}">
             <p class="form-hint">Your average monthly household spend. Annual figures in Plan, Dashboard and Calculators are this value × 12.</p>
           </div>
           <div class="form-group">
@@ -1003,7 +1003,7 @@ function debounceProfileSave() {
   let isDirty =
     (nameInput?.value || '') !== (D.profile.name || '') ||
     (dateOfBirthInput?.value || '') !== (D.profile.dateOfBirth || '') ||
-    (expensesInput?.value ? parseFloat(expensesInput.value) : 0) !== (D.profile.annualExpenses || 0) ||
+    (expensesInput?.value ? parseFloat(expensesInput.value) : 0) !== (D.profile.monthlyExpenses || 0) ||
     (fiTargetInput?.value ? parseFloat(fiTargetInput.value) : 0) !== (D.profile.fiTarget || 0) ||
     (monthlyIncomeInput?.value ? parseFloat(monthlyIncomeInput.value) : 0) !== (D.profile.monthlyIncome || 0) ||
     (taxSlabRateInput?.value ? parseFloat(taxSlabRateInput.value) : 0) !== (D.profile.taxSlabRate ?? 30);
@@ -1217,7 +1217,7 @@ export async function saveProfile(): Promise<boolean> {
       if (expensesError) {
         validationErrors.push({ field: 'expenses', message: expensesError });
       } else {
-        D.profile.annualExpenses = parseFloat(expensesInput.value);
+        D.profile.monthlyExpenses = parseFloat(expensesInput.value);
       }
     }
 

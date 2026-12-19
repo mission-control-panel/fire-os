@@ -6,7 +6,7 @@ export function renderPlainEnglishSummary(state: FireOSState): string {
   const nw = totalNetWorth(state).netWorth;
   const fi = fiProgress(state);
   
-  if (!profile.age || !profile.annualExpenses || !profile.fiTarget) {
+  if (!profile.age || !profile.monthlyExpenses || !profile.fiTarget) {
     return `
       <div class="plain-english-card">
         <p class="text-secondary">Please complete your profile to see your plain English summary.</p>
@@ -15,8 +15,8 @@ export function renderPlainEnglishSummary(state: FireOSState): string {
   }
   
   const nwStr = `₹${(nw / 100000).toFixed(0)} Lakh`;
-  const annualExpenses = profile.annualExpenses * 12;
-  const expStr = `₹${(annualExpenses / 100000).toFixed(0)} Lakh`;
+  const monthlyExpenses = profile.monthlyExpenses * 12;
+  const expStr = `₹${(monthlyExpenses / 100000).toFixed(0)} Lakh`;
   const targetStr = `₹${(profile.fiTarget / 10000000).toFixed(0)} Crore`;
   
   let trackStr = "You are currently building your foundation.";

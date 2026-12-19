@@ -67,7 +67,7 @@ describe('authenticated session storage isolation', () => {
 
   it('keeps legacy data anonymous and never promotes it to an account', () => {
     localStorage.setItem('fireOS_v2', JSON.stringify({
-      profile: { name: 'Legacy User', age: 35, annualExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
+      profile: { name: 'Legacy User', age: 35, monthlyExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
     }));
 
     configurePortfolioStorageScope(null);

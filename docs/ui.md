@@ -275,8 +275,8 @@ assumption; overdue and missing-input states remain visible.
   drawdown plus deployment examples based on 10/15/25% of total net worth.
   Nifty can be entered manually. Background alert deployment values use the
   same percentages of bonds.
-- **Emergency Runway (Dashboard safety card):** `profile.annualExpenses` is
-  stored monthly (the key name is legacy) and is used here as the
+- **Emergency Runway (Dashboard safety card):** `profile.monthlyExpenses` is
+  stored monthly and is used here as the
   monthly-expense amount; liquid assets are SIP (units × direct scheme-code
   cached NAV) plus only `fd.fd.amount`. It floors to months and labels ≥12
   healthy, ≥6 moderate, otherwise low. This is the implemented UI behavior.
@@ -479,8 +479,7 @@ after a 500ms debounce, and are saved only if the DOM differs from `appState`.
 ### Personal assumptions
 
 Inputs are name, DOB, monthly expenses, FI target, monthly income and tax slab.
-`profile.annualExpenses` is stored as **monthly** rupees; the legacy key name
-says annual. Annual figures are derived at the point of use (`stored × 12`):
+`profile.monthlyExpenses` is stored as **monthly** rupees. Annual figures are derived at the point of use (`stored × 12`):
 the Plan's cash flow and plain-English summary multiply it by 12, dashboard
 tiles show the annual figure, and the emergency runway screen uses the raw
 stored value as monthly expenses. DOB uses native `type=date`;
@@ -786,8 +785,8 @@ cover the withdrawal. A manual simulator awaits cloud persistence.
 ## Exact Plan and auxiliary widget behavior
 
 - **Cashflow:** if monthly income is absent, prompt to configure it. Annual income
-  is monthly income×12; annual expenses is stored `profile.annualExpenses`
-  (monthly rupees, legacy key name) × 12; surplus is difference; savings rate is
+  is monthly income×12; annual expenses is stored `profile.monthlyExpenses`
+  (monthly rupees) × 12; surplus is difference; savings rate is
   surplus/income×100. Label says post-tax estimate but no tax deduction is
   calculated.
 - **Health:** missing FI target is yellow; a configured target with corpus zero
@@ -826,7 +825,7 @@ cover the withdrawal. A manual simulator awaits cloud persistence.
   balances are shown separately. Fixed deposits use the optional persisted
   `earlyRedemptionPenaltyRate`; no penalty is invented when it is absent.
   Essential expenses are the stored monthly
-  `profile.annualExpenses` value; missing expenses or stale/missing valuations
+  `profile.monthlyExpenses` value; missing expenses or stale/missing valuations
   show `Unavailable` rather than zero. The default crash protocol preserves 12
   months of essential expenses and caps cumulative deployment; each level is a
   read-only recommendation and cannot record a transaction. The calculator does

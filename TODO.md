@@ -2,28 +2,28 @@
 
 ## Security (P0)
 
-- [x] **S4**: Audit the 24 `dangerouslySetInnerHTML` uses in the bundle. Each needs checking for untrusted input. → done: `S4-innerHTML-audit.md` (source has 1 live `dangerouslySetInnerHTML`, fully escaped; all high-risk legacy `innerHTML` sites escaped; profile/insurance/esop legacy templates are unmounted — fixes are defense-in-depth).
+- [x] **S4**: Audit the 24 `dangerouslySetInnerHTML` uses in the bundle. Each needs checking for untrusted input. → done: `docs/reports/S4-innerHTML-audit.md` (source has 1 live `dangerouslySetInnerHTML`, fully escaped; all high-risk legacy `innerHTML` sites escaped; profile/insurance/esop legacy templates are unmounted — fixes are defense-in-depth).
 - [x] **S5**: Add regression test with hostile scheme name (`<img onerror=…>`) to `e2e/cas-refresh.spec.ts`. → added, 3/3 pass.
-- [x] **S6**: Confirm Firestore rules enforce UID isolation. Rules file and emulator tests missing from zip. → `S6-firestore-rules-audit.md`; 20/20 emulator tests pass (`npm run test:rules:emulator`).
-- [x] **S7**: **Assistant data handling** — The Assistant runs on OpenRouter free-model inference. Check provider terms, disclose what leaves browser and where it goes. → `S7-disclosure.md`.
+- [x] **S6**: Confirm Firestore rules enforce UID isolation. Rules file and emulator tests missing from zip. → `docs/reports/S6-firestore-rules-audit.md`; 20/20 emulator tests pass (`npm run test:rules:emulator`).
+- [x] **S7**: **Assistant data handling** — The Assistant runs on OpenRouter free-model inference. Check provider terms, disclose what leaves browser and where it goes. → `docs/reports/S7-disclosure.md`.
 - [x] **S1**: CAS preview XSS — likely resolved (built bundle uses JSX `pdf-preview` React element). Verify in source. → React preview is JSX (safe); legacy innerHTML preview found raw name/PAN/schemeName — now escaped (see S4 report).
-- [x] **S8**: Confirm `console.*` never logs holdings, PAN, names, amounts. → `S8-S9-console-localstorage-audit.md`: no PAN/names/tokens; esop/currency `console.log` carry financial values (local console only) — gated-logging recommendation recorded.
+- [x] **S8**: Confirm `console.*` never logs holdings, PAN, names, amounts. → `docs/reports/S8-S9-console-localstorage-audit.md`: no PAN/names/tokens; esop/currency `console.log` carry financial values (local console only) — gated-logging recommendation recorded.
 - [x] **S9**: Confirm localStorage holds no PAN or raw holdings. → same report: full portfolio state is stored by design (local-first); no PAN, secrets or tokens.
-- [ ] **S10**: Firebase web API key in bundle — normal for Firebase web apps. Confirm App Check is enabled. → audit done (`S10-firebase-appcheck-audit.md`): App Check **not enabled**; enabling needs owner's `VITE_FIREBASE_RECAPTCHA_SITE_KEY` + `initializeAppCheck` in `src/lib/firebase.ts` — **owner action**.
-- [x] **S11**: Review MCP servers in `.codex/config.toml` (Cloudflare, GitHub, Trello). GitHub token from env var is fine, confirm which servers should be in project config. → `S11-mcp-config-review.md`: no secrets, all three relevant, keep tracked (resolves R5 for `.codex/`).
+- [ ] **S10**: Firebase web API key in bundle — normal for Firebase web apps. Confirm App Check is enabled. → audit done (`docs/reports/S10-firebase-appcheck-audit.md`): App Check **not enabled**; enabling needs owner's `VITE_FIREBASE_RECAPTCHA_SITE_KEY` + `initializeAppCheck` in `src/lib/firebase.ts` — **owner action**.
+- [x] **S11**: Review MCP servers in `.codex/config.toml` (Cloudflare, GitHub, Trello). GitHub token from env var is fine, confirm which servers should be in project config. → `docs/reports/S11-mcp-config-review.md`: no secrets, all three relevant, keep tracked (resolves R5 for `.codex/`).
 
 ## Bugs
 
 - [ ] **B1**: Retirement default hardcodes `retirementAge = currentAge + 10` and `lifeExpectancy = 85`, ignoring user's target age. (P1)
 - [x] **B2**: Date handling uses `toISOString()` for user-facing dates. UTC dates shift day for IST users 00:00–05:30. → fixed with `localISODate`/`localISOMonth` in `src/lib/formatters.ts`; all user-facing call sites converted (internal UTC cache keys intentionally left).
-- [x] **B3**: MF/SIP holdings may be double-counted in both maps. Unverified without source. (P0 verify) → **CONFIRMED (latent)** — `B3-mf-sip-double-count.md`: `totalNetWorth` sums both maps, CAS import only indexes `sip`; trigger needs pre-existing `mf` data. Fix (extend CAS import matching) needs owner approval — changes finance math.
-- [ ] **B4**: `annualExpenses` is monthly but named as annual. (P2)
+- [x] **B3**: MF/SIP holdings may be double-counted in both maps. Unverified without source. (P0 verify) → **CONFIRMED (latent)** — `docs/reports/B3-mf-sip-double-count.md`: `totalNetWorth` sums both maps, CAS import only indexes `sip`; trigger needs pre-existing `mf` data. Fix (extend CAS import matching) needs owner approval — changes finance math.
+- [x] **B4**: `annualExpenses` is monthly but named as annual. (P2) → settled: renamed to `monthlyExpenses` (U1); key is stored monthly, annual figures derive × 12.
 - [ ] **B5**: Auth hydration race and latent bugs (plan Batches C and D) — 21 items open in 2026-12-13 plan. (P1)
 - [x] **B6**: No regression test for B2 (date at 00:30 IST). → `src/lib/formatters.test.ts` (00:30 local date + UTC-divergence case); 631/631 tests pass.
 
 ## Updates / Refactors
 
-- [ ] **U1**: Rename `annualExpenses` to `monthlyExpenses` with migration. (P1)
+- [x] **U1**: Rename `annualExpenses` to `monthlyExpenses` with migration. (P1) → done: migration in `src/lib/portfolioMigrations.ts`, schema/rules/tests aligned; 637 unit tests + 20/20 emulator rules tests pass.
 - [ ] **U2**: Make retirement inputs editable: target age, life expectancy, inflation (6%), expected return (10%), withdrawal rate (4%), step-up (10%). Show defaults and basis. (P1)
 - [ ] **U3**: Show conservative, base, and optimistic retirement cases. 10% return is aggressive. (P1)
 - [ ] **U4**: Tax rules (LTCG, STCG, indexation) need version and "as of" date, plus review schedule. (P1)
@@ -41,7 +41,7 @@
 - [x] **R2**: `.reference/myFinance/` — full MIT-licensed project (Copyright Balaji) inside product repo. Move out. If code copied, add attribution. (P0) → removed locally (never tracked). Attribution check for copied code still open if any was copied — not verified.
 - [ ] **R3**: `.github/prompts/` (171 files) for brand/banner/design/slide tooling. Unrelated to finance app. Move to separate repo. (P1)
 - [ ] **R4**: `.superpowers/sdd/` agent workflow artifacts. Gitignore or remove. (P1)
-- [x] **R5**: `.firebase/hosting.*.cache` and `.codex/` config. Gitignore unless intentionally shared. (P2) → `.codex/` reviewed (`S11-mcp-config-review.md`): intentionally shared, keep tracked; `.firebase/` already gitignored.
+- [x] **R5**: `.firebase/hosting.*.cache` and `.codex/` config. Gitignore unless intentionally shared. (P2) → `.codex/` reviewed (`docs/reports/S11-mcp-config-review.md`): intentionally shared, keep tracked; `.firebase/` already gitignored.
 - [ ] **R6**: `src/presets/personal-plan.ts` — personal preset in product for all users. Replace with neutral starter. (P1)
 - [ ] **R7**: `coorg*` migration (`LEGACY_COORG_KEYS`). Keep until confirmed no legacy data remains. (P2)
 - [ ] **R8**: `docs/myfinance-adaptation-todo.md`, `GITHUB_AGENT_GOVERNANCE.md`, `SETUP_GITHUB_PROJECTS.md`, `WORKFLOW_EXAMPLES.md` — move to internal repo. (P2)

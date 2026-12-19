@@ -23,10 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dates intentionally left as UTC.
 - **Hostile CAS scheme name regression test**: `e2e/cas-refresh.spec.ts` adds a
   test with `<img onerror=...>` scheme name; 3/3 tests pass.
-- **Security audit reports**: `S4-innerHTML-audit.md`, `S6-firestore-rules-audit.md`,
-  `S7-disclosure.md`, `S8-S9-console-localstorage-audit.md`,
-  `S10-firebase-appcheck-audit.md`, `S11-mcp-config-review.md`,
-  `B3-mf-sip-double-count.md`; `docs/UI-UX.md` (design guideline v1.0).
+- **Security audit reports**: `docs/reports/S4-innerHTML-audit.md`, `docs/reports/S6-firestore-rules-audit.md`,
+  `docs/reports/S7-disclosure.md`, `docs/reports/S8-S9-console-localstorage-audit.md`,
+  `docs/reports/S10-firebase-appcheck-audit.md`, `docs/reports/S11-mcp-config-review.md`,
+  `docs/reports/B3-mf-sip-double-count.md`; `docs/UI-UX.md` (design guideline v1.0).
 - **Firestore rules UID isolation confirmed**: 20/20 emulator tests pass via
   `npm run test:rules:emulator`.
 - **OpenRouter data handling disclosure**: documents what leaves the browser
@@ -36,21 +36,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   React bundle (fully escaped via `escapeHtml`); all high-risk legacy `innerHTML`
   interpolations escaped (`escapeHtml` widened to `unknown` for String coercion);
   legacy profile/insurance/esop templates unmounted.
-- **S6 Firestore rules audit**: `S6-firestore-rules-audit.md` with 20/20 emulator
+- **S6 Firestore rules audit**: `docs/reports/S6-firestore-rules-audit.md` with 20/20 emulator
   tests covering UID isolation on `users/{uid}/portfolio/state` and
   `users/{uid}/portfolio/state/holdings/{holdingId}`.
-- **S7 OpenRouter disclosure**: `S7-disclosure.md` documents data flow, provider
+- **S7 OpenRouter disclosure**: `docs/reports/S7-disclosure.md` documents data flow, provider
   terms, and free-model inference boundaries.
-- **S8/S9 console/localStorage audit**: `S8-S9-console-localstorage-audit.md` —
+- **S8/S9 console/localStorage audit**: `docs/reports/S8-S9-console-localstorage-audit.md` —
   `logger.ts` gates production; esop/currency `console.log` carry financial values
   (local only); no PAN/secrets/tokens in localStorage; full portfolio state stored
   by design (local-first).
-- **S10 App Check audit**: `S10-firebase-appcheck-audit.md` — App Check not enabled;
+- **S10 App Check audit**: `docs/reports/S10-firebase-appcheck-audit.md` — App Check not enabled;
   enabling requires owner-provided `VITE_FIREBASE_RECAPTCHA_SITE_KEY` and
   `initializeAppCheck` in `src/lib/firebase.ts`.
-- **S11 MCP config review**: `S11-mcp-config-review.md` — `.codex/config.toml` has
+- **S11 MCP config review**: `docs/reports/S11-mcp-config-review.md` — `.codex/config.toml` has
   no secrets; Cloudflare, GitHub, Trello servers relevant; keep tracked.
-- **B3 MF/SIP double-count verified**: `B3-mf-sip-double-count.md` — confirmed
+- **B3 MF/SIP double-count verified**: `docs/reports/B3-mf-sip-double-count.md` — confirmed
   latent double-count in `totalNetWorth` when both `mf` and `sip` maps hold the
   same fund; CAS import indexes `sip` only; fix requires owner approval (finance
   math change).

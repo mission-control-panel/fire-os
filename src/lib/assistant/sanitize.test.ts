@@ -92,13 +92,13 @@ describe('buildContextSummary', () => {
   });
 
   it('derives annual expense figures from the stored monthly value', () => {    const state = initializeState();
-    state.profile.annualExpenses = 50000;
+    state.profile.monthlyExpenses = 50000;
 
     const ctx = buildContextSummary(state, true);
     expect(ctx.exact?.monthlyExpenses).toBe(50000);
     expect(ctx.exact?.annualExpenses).toBe(600000);
     // 600000 annual buckets to 5–25L; the raw monthly figure would be <1L.
-    expect(ctx.profileMasked.annualExpenses).toBe('5–25L');
+    expect(ctx.profileMasked.monthlyExpenses).toBe('5–25L');
   });
 
   it('summarizes demat holdings via currentValue', () => {
@@ -141,7 +141,7 @@ describe('buildContextSummary', () => {
   it('shares the retirement engine outcome with assistant context', () => {
     const state = initializeState();
     state.profile.age = 35;
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     const ctx = buildContextSummary(state);
     expect(ctx.retirementProjection.status).toBe('unreachable');
     expect(ctx.retirementProjection.uncertainty).toBe('assumptions');
@@ -150,7 +150,7 @@ describe('buildContextSummary', () => {
 
   it('shares safety runway and allocation status with the assistant', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.fd = { fd1: { amount: 1_000_000, currency: 'INR' } };
 
     const ctx = buildContextSummary(state);

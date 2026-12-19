@@ -100,7 +100,7 @@ async function requestStockQuote(yahooSymbol: string, symbol: string): Promise<S
 
     const quote = { price: data.price, currency: data.currency };
     cacheStockQuote(yahooSymbol, quote);
-    console.log('[ESOP API] Stock quote parsed', { symbol, quote });
+    logger.log('[ESOP API] Stock quote parsed', { symbol, quote });
     return quote;
   } catch (error) {
     logger.warn(`Stock ${symbol} quote request failed: ${error instanceof Error ? error.message : 'unknown error'}`);
@@ -128,21 +128,21 @@ export async function fetchStockQuote(symbol: string): Promise<StockQuote | null
 export async function fetchCurrencyToInr(currency: string): Promise<number | null> {
   const normalized = currency.trim().toUpperCase();
   if (normalized === 'INR') {
-    console.log('[ESOP API] Currency conversion', { currency: normalized, rate: 1, source: 'identity' });
+    logger.log('[ESOP API] Currency conversion', { currency: normalized, rate: 1, source: 'identity' });
     return 1;
   }
   if (normalized === 'EUR') {
     const rate = await convertCurrency(1, 'EUR', 'INR');
-    console.log('[ESOP API] Currency conversion', { currency: normalized, rate, source: 'currency API' });
+    logger.log('[ESOP API] Currency conversion', { currency: normalized, rate, source: 'currency API' });
     return rate;
   }
   const rate = await convertCurrency(1, normalized, 'INR');
-  console.log('[ESOP API] Currency conversion', { currency: normalized, rate, source: 'FX API' });
+  logger.log('[ESOP API] Currency conversion', { currency: normalized, rate, source: 'FX API' });
   return rate;
 }
 
 export async function fetchEsopValuations(holdings: EsopHolding[]): Promise<EsopValuation[]> {
-  console.log('[ESOP API] Valuation request', { holdings });
+  logger.log('[ESOP API] Valuation request', { holdings });
   return Promise.all(holdings.map(async (holding) => {
     const [quote, rate] = await Promise.all([
       fetchStockQuote(holding.symbol),
@@ -151,7 +151,7 @@ export async function fetchEsopValuations(holdings: EsopHolding[]): Promise<Esop
     const value = quote && rate !== null && quote.price >= 0 && rate > 0
       ? holding.quantity * quote.price * rate
       : null;
-    console.log('[ESOP API] Valuation result', {
+    logger.log('[ESOP API] Valuation result', {
       symbol: holding.symbol,
       quantity: holding.quantity,
       price: quote?.price ?? null,

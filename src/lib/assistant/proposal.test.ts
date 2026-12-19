@@ -129,9 +129,9 @@ describe('applyAssistantProposal', () => {
 
   it('rejects proposals whose merged result fails portfolio validation', () => {
     const state = initializeState();
-    // Negative annualExpenses violates isProfile's finite/positive shape checks? profile guard
+    // Negative monthlyExpenses violates isProfile's finite/positive shape checks? profile guard
     // requires finite numbers; a string violates the shape.
-    const result = applyAssistantProposal(state, { profile: { annualExpenses: 'lots' } });
+    const result = applyAssistantProposal(state, { profile: { monthlyExpenses: 'lots' } });
     expect(result.ok).toBe(false);
   });
 

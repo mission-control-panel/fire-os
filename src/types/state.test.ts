@@ -15,7 +15,7 @@ describe('persisted portfolio validation and normalization', () => {
       profile: {
         name: 'Legacy user',
         age: 35,
-        annualExpenses: 80000,
+        monthlyExpenses: 80000,
         fiTarget: 24000000,
         monthlyIncome: 150000,
       },
@@ -76,7 +76,7 @@ describe('persisted portfolio validation and normalization', () => {
   });
 
   it('accepts optional legacy fields and normalized partial data through the schema', () => {
-    const legacy = { profile: { name: 'Legacy', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 } };
+    const legacy = { profile: { name: 'Legacy', age: 35, monthlyExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 } };
 
     expect(persistedPortfolioSchema.safeParse(legacy).success).toBe(true);
     expect(isPersistedPortfolioData(legacy)).toBe(true);
@@ -97,7 +97,7 @@ describe('persisted portfolio validation and normalization', () => {
   it('converts stray percent assumption fields from the early React profile port', () => {
     const legacy = {
       profile: {
-        name: 'Legacy', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000,
+        name: 'Legacy', age: 35, monthlyExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000,
         assumptionInflation: 5.5, assumptionReturn: 12,
       },
     };
@@ -127,7 +127,7 @@ describe('persisted market history cache', () => {
   const validProfile = {
     name: 'Ada',
     age: 35,
-    annualExpenses: 80000,
+    monthlyExpenses: 80000,
     fiTarget: 24000000,
     monthlyIncome: 150000,
   };

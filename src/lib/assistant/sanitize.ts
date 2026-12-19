@@ -20,9 +20,9 @@ export type BalanceRange = '<1L' | '1–5L' | '5–25L' | '25L–1Cr' | '1Cr+';
 export interface ExactContext {
   netWorth: number;
   fiTarget: number;
-  /** Annual ₹ — derived from stored monthly `profile.annualExpenses` × 12. */
+  /** Annual ₹ — derived from stored monthly `profile.monthlyExpenses` × 12. */
   annualExpenses: number;
-  /** Monthly ₹ — raw stored `profile.annualExpenses` (legacy key name). */
+  /** Monthly ₹ — raw stored `profile.monthlyExpenses`. */
   monthlyExpenses: number;
   monthlySipContribution: number;
   holdings: Record<string, number>;
@@ -75,7 +75,7 @@ export interface SanitizedContext {
   /** Profile fields that affect advice, masked */
   profileMasked: {
     /** Annual ₹ bucket — derived from stored monthly × 12 (legacy key name). */
-    annualExpenses: BalanceRange;
+    monthlyExpenses: BalanceRange;
     fiTarget: BalanceRange;
   };
   /** Deterministic read-only tools whose engines ground this context (FIRE26-21). */
@@ -182,13 +182,13 @@ export function buildContextSummary(
   }
 
   const fiTarget = profile.fiTarget ?? 0;
-  const monthlyExpenses = profile.annualExpenses ?? 0;
+  const monthlyExpenses = profile.monthlyExpenses ?? 0;
   const annualExpenses = monthlyExpenses * 12;
   const retirementProjection = projectDefaultRetirement({
     ...breakdown,
     liabilities: valuation.hasUnknownValues ? 0 : liabilities,
     currentAge: age > 0 ? age : 30,
-    annualExpenses,
+    monthlyExpenses: annualExpenses,
     monthlyContribution: monthlySipContribution,
     taxRate: Math.min(0.99, Math.max(0, (profile.taxSlabRate ?? 0) / 100)),
     dataComplete: !valuation.hasUnknownValues,
@@ -239,7 +239,7 @@ export function buildContextSummary(
     },
     nifty50: sanitizeNiftyData(state.niftyData, now),
     profileMasked: {
-      annualExpenses: bucketBalance(annualExpenses),
+      monthlyExpenses: bucketBalance(annualExpenses),
       fiTarget: bucketBalance(fiTarget),
     },
     deterministicTools: [...ASSISTANT_TOOL_NAMES],

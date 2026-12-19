@@ -74,7 +74,7 @@ describe('liquidity safety engine', () => {
 
   it('treats positive-unit missing and zero NAVs as incomplete valuations', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.sip = { fund: { name: 'Fund', schemeCode: 'missing', units: 10, startDate: '2025-01', monthlyAmount: 1_000 } };
     state.nav = { missing: { schemeCode: 'missing', nav: 0, timestamp: new Date().toISOString(), ttl: 3_600_000 } };
     const report = portfolioSafetyReport(state);
@@ -85,7 +85,7 @@ describe('liquidity safety engine', () => {
 
   it('does not double-count core FD/EPF rows mirrored in otherHoldings', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.fd = { fd: { amount: 600_000, currency: 'INR' } };
     state.otherHoldings = {
       otherHolding51: { name: 'Fixed Deposits', amount: 600_000, annualReturn: 9 },
@@ -169,7 +169,7 @@ describe('crash protocol', () => {
 
   it('rejects manual and future market timestamps as fresh drawdown inputs', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.fd = { fd: { amount: 1_000_000, currency: 'INR' } };
     state.niftyData = { level: 20_000, high52w: 25_000, timestamp: new Date().toISOString(), source: 'manual', status: 'manual' };
     expect(portfolioSafetyReport(state).crash.status).toBe('insufficient-data');
@@ -220,7 +220,7 @@ describe('allocation drift', () => {
 describe('portfolio adapter', () => {
   it('shares a single safety report shape for the app state', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.fd = { fd: { amount: 1_000_000, currency: 'INR', earlyRedemptionPenaltyRate: 0.02 } };
     const report = portfolioSafetyReport(state);
     expect(report.liquidity.accessibleValue).toBe(980_000);
@@ -231,7 +231,7 @@ describe('portfolio adapter', () => {
 
   it('does not count bonds or demat equity as emergency runway', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 50_000;
+    state.profile.monthlyExpenses = 50_000;
     state.bonds = { bond: { amount: 1_000_000, currency: 'INR' } };
     state.demat = { stock: { isin: 'INE000A01036', quantity: 1, currentValue: 1_000_000, name: 'Stock' } };
     const report = portfolioSafetyReport(state);

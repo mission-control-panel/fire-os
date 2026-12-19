@@ -19,6 +19,9 @@
 import { initializeNAVCache } from './mfapi';
 import { initializeNiftyCache } from './nifty';
 import { initializeCurrencyRateCache } from './currency';
+import { getLogger } from '../../lib/logger';
+
+const logger = getLogger();
 
 import type { HistoricalSeries, HistoryRange } from '../../types/api';
 import type { MarketHistoryCacheMap } from '../../types/state';
@@ -199,7 +202,7 @@ export function initAPIModule(persistedState: any = {}): void {
     initializeHistoryCache(persistedState.marketHistory);
   }
 
-  console.log('[API Module] Initialized with', {
+  logger.log('[API Module] Initialized with', {
     navCacheEntries: Object.keys(persistedState.nav || {}).length,
     niftyCache: persistedState.niftyData ? 'loaded' : 'none',
     currencyRateCache: persistedState.currencyRates ? 'loaded' : 'none',

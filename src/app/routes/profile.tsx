@@ -592,7 +592,7 @@ export function ProfileRoute() {
               </div>
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor="expenses">Monthly Expenses (₹)</FieldLabel>
-                <Input id="expenses" type="number" placeholder="Monthly expenses" value={formatNumber(state.profile.annualExpenses)} onChange={(e) => handlePersonalChange('annualExpenses', parseFloat(e.target.value) || 0)} />
+                <Input id="expenses" type="number" placeholder="Monthly expenses" value={formatNumber(state.profile.monthlyExpenses)} onChange={(e) => handlePersonalChange('monthlyExpenses', parseFloat(e.target.value) || 0)} />
                 <p className="text-xs text-(--color-muted-foreground)">Your average monthly household spend. Annual figures in Plan, Dashboard and Calculators are this value × 12.</p>
               </div>
               <div className="flex flex-col gap-1">

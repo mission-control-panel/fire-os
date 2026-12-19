@@ -47,11 +47,11 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
         accessibleValue: safety.liquidity.accessibleValue,
       } };
     case 'retirement_projection': {
-      const monthlyExpenses = num(state.profile.annualExpenses);
+      const monthlyExpenses = num(state.profile.monthlyExpenses);
       const projection = projectDefaultRetirement({
         ...breakdown, liabilities: valuation.hasUnknownValues ? 0 : liabilities,
         currentAge: num(state.profile.age) > 0 ? num(state.profile.age) : 30,
-        annualExpenses: monthlyExpenses * 12,
+        monthlyExpenses: monthlyExpenses * 12,
         monthlyContribution: Object.values(state.sip).reduce((s, f) => s + num(f.monthlyAmount), 0),
         taxRate: Math.min(0.99, Math.max(0, num(state.profile.taxSlabRate) / 100)),
         dataComplete: !valuation.hasUnknownValues,

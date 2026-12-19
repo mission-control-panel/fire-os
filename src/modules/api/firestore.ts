@@ -1,3 +1,5 @@
+import { isRecord } from '../../lib/record';
+
 import {
   collection,
   doc,
@@ -47,10 +49,6 @@ type StoredMfEntry = {
   updatedAt: string;
   revision?: number;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isStoredMfEntry(value: unknown): value is StoredMfEntry {
   if (!isRecord(value) || value.kind !== 'mf' || typeof value.updatedAt !== 'string' || !isRecord(value.value)) return false;

@@ -2,7 +2,7 @@ import type { FireOSState } from '../../types/state';
 
 export function renderCashflowSummary(state: FireOSState): string {
   const annualIncome = state.profile.monthlyIncome ? state.profile.monthlyIncome * 12 : 0;
-  const annualExpenses = state.profile.annualExpenses ? state.profile.annualExpenses * 12 : 0;
+  const monthlyExpenses = state.profile.monthlyExpenses ? state.profile.monthlyExpenses * 12 : 0;
   
   if (!annualIncome) {
     return `
@@ -12,7 +12,7 @@ export function renderCashflowSummary(state: FireOSState): string {
     `;
   }
   
-  const surplus = annualIncome - annualExpenses;
+  const surplus = annualIncome - monthlyExpenses;
   const savingsRate = (surplus / annualIncome) * 100;
   
   const formatter = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
@@ -27,7 +27,7 @@ export function renderCashflowSummary(state: FireOSState): string {
          </div>
          <div style="display:flex; justify-content:space-between;">
            <span class="text-secondary">Expenses</span>
-           <span class="text-red">-${formatter.format(annualExpenses)}</span>
+           <span class="text-red">-${formatter.format(monthlyExpenses)}</span>
          </div>
          <div style="height:1px; background: rgba(255,255,255,0.1); margin: 0.5rem 0;"></div>
          <div style="display:flex; justify-content:space-between; font-weight: bold;">

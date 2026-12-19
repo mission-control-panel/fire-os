@@ -107,7 +107,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
     ...netWorth.breakdown,
     liabilities: netWorth.liabilities,
     currentAge: age,
-    annualExpenses: Math.max(0, state.profile.annualExpenses || 0) * 12,
+    monthlyExpenses: Math.max(0, state.profile.monthlyExpenses || 0) * 12,
     monthlyContribution,
     taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
     dataComplete: !netWorth.valuation.hasUnknownValues,
@@ -283,8 +283,8 @@ export function PortfolioSummary({ state }: { state: FireOSState }) {
           </p>
         </Card>
         <SummaryStat label="FI Target" value={fi.targetSet ? formatCurrency(fi.fiTarget ?? 0, 0) : 'Not set'} />
-        <SummaryStat label="Annual Expenses" value={formatCurrency((state.profile.annualExpenses || 0) * 12, 0)} />
-        <SummaryStat label="Monthly Buffer" value={formatCurrency(state.profile.annualExpenses || 0, 0)} />
+        <SummaryStat label="Annual Expenses" value={formatCurrency((state.profile.monthlyExpenses || 0) * 12, 0)} />
+        <SummaryStat label="Monthly Buffer" value={formatCurrency(state.profile.monthlyExpenses || 0, 0)} />
         {ASSET_CLASSES.map(([key, label]) => (
           <SummaryStat key={key} label={label} value={formatCurrency(breakdown[key], 0)} />
         ))}
