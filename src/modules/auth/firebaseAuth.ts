@@ -13,6 +13,9 @@ import {
 import type { Auth } from 'firebase/auth';
 import { CONFIG } from '../../lib/config';
 import { getOptionalAuth } from '../../lib/firebase';
+import { getLogger } from '../../lib/logger';
+
+const logger = getLogger();
 
 /**
  * Firebase is optional, so auth may be absent in the supported guest-only mode.
@@ -67,7 +70,7 @@ function getFirebaseErrorMessage(errorCode: string): string {
 export async function signupUser(email: string, password: string): Promise<void> {
   try {
     const userCredential = await createUserWithEmailAndPassword(requireAuth(), email, password);
-    console.log('Signup successful:', userCredential.user.uid);
+    logger.log('Signup successful:', userCredential.user.uid);
   } catch (error: any) {
     const errorCode = error.code || 'unknown';
     const errorMessage = getFirebaseErrorMessage(errorCode);
@@ -82,7 +85,7 @@ export async function signupUser(email: string, password: string): Promise<void>
 export async function loginUser(email: string, password: string): Promise<void> {
   try {
     const userCredential = await signInWithEmailAndPassword(requireAuth(), email, password);
-    console.log('Login successful:', userCredential.user.uid);
+    logger.log('Login successful:', userCredential.user.uid);
   } catch (error: any) {
     const errorCode = error.code || 'unknown';
     const errorMessage = getFirebaseErrorMessage(errorCode);

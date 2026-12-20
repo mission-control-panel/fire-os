@@ -13,7 +13,7 @@ describe('parsePortfolioBackup', () => {
   });
 
   it('does not import runtime-only fields', () => {
-    const result = parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 1, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 }, currentUser: { uid: 'other' }, _syncMetadata: { isDirty: true } }));
+    const result = parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 1, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 }, currentUser: { uid: 'other' }, _syncMetadata: { isDirty: true } }));
     expect(result.issues).toEqual([]);
     expect(result.data).not.toHaveProperty('currentUser');
     expect(result.data).not.toHaveProperty('_syncMetadata');
@@ -24,12 +24,12 @@ describe('parsePortfolioBackup', () => {
   });
 
   it('rejects unsupported fields mixed with persisted data', () => {
-    expect(parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 1, annualExpenses: 1, fiTarget: 1, monthlyIncome: 1 }, unsupported: true })))
+    expect(parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 1, monthlyExpenses: 1, fiTarget: 1, monthlyIncome: 1 }, unsupported: true })))
       .toMatchObject({ data: null });
   });
 
   it('accepts a valid partial backup', () => {
-    expect(parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 30, annualExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data)
+    expect(parsePortfolioBackup(JSON.stringify({ profile: { name: 'A', age: 30, monthlyExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data)
       .toMatchObject({ profile: { name: 'A' } });
   });
 });
@@ -40,7 +40,7 @@ describe('restorePortfolioBackup', () => {
     const context = createFeatureContext(state);
     const save = vi.spyOn(context.portfolio, 'save');
     const before = structuredClone(state);
-    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, annualExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
+    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, monthlyExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
     await restorePortfolioBackup(backup, context, false);
     expect(state).toEqual(before);
     expect(save).not.toHaveBeenCalled();
@@ -52,7 +52,7 @@ describe('restorePortfolioBackup', () => {
     state._syncMetadata = { lastSavedAt: '2026-10-03T00:00:00.000Z', isDirty: true };
     const context = createFeatureContext(state);
     const save = vi.spyOn(context.portfolio, 'save').mockResolvedValue();
-    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, annualExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
+    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, monthlyExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
     await restorePortfolioBackup(backup, context, true);
     expect(state.profile.name).toBe('Restored');
     expect(state.sip).toEqual({});
@@ -66,7 +66,7 @@ describe('restorePortfolioBackup', () => {
     const context = createFeatureContext(state);
     vi.spyOn(context.portfolio, 'save').mockRejectedValue(new Error('storage failed'));
     const before = structuredClone(state);
-    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, annualExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
+    const backup = parsePortfolioBackup(JSON.stringify({ profile: { name: 'Restored', age: 30, monthlyExpenses: 1, fiTarget: 2, monthlyIncome: 3 } })).data!;
     await expect(restorePortfolioBackup(backup, context, true)).rejects.toThrow('storage failed');
     expect(state).toEqual(before);
   });

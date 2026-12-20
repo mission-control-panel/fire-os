@@ -295,7 +295,7 @@ export function portfolioSafetyReport(state: FireOSState): PortfolioSafetyReport
     add({ id: `other:${id}`, kind, value: Math.max(0, holding.amount), valuation: 'current' });
   });
   const netWorth = totalNetWorth(state);
-  const monthlyExpenses = Number.isFinite(state.profile.annualExpenses) && state.profile.annualExpenses > 0 ? state.profile.annualExpenses : null;
+  const monthlyExpenses = Number.isFinite(state.profile.monthlyExpenses) && state.profile.monthlyExpenses > 0 ? state.profile.monthlyExpenses : null;
   const liquidity = analyzeLiquidity({ assets, monthlyEssentialExpenses: monthlyExpenses });
   const marketTimestamp = state.niftyData ? Date.parse(state.niftyData.timestamp) : NaN;
   const marketDataFresh = Number.isFinite(marketTimestamp)

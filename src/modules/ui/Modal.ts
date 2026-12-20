@@ -22,6 +22,7 @@ export function createModal(
   title: string,
   content: string,
   buttons: ModalButton[] = [],
+  options: { html?: boolean } = {},
 ): HTMLElement {
   if (!modalContainer) initModalContainer();
 
@@ -37,7 +38,13 @@ export function createModal(
     </div>
   `;
   dialog.querySelector('.modal-title')!.textContent = title;
-  dialog.querySelector('.modal-body')!.innerHTML = content;
+  // Content is escaped unless the caller explicitly opts into raw HTML.
+  const body = dialog.querySelector('.modal-body')!;
+  if (options.html) {
+    body.innerHTML = content;
+  } else {
+    body.textContent = content;
+  }
   dialog.querySelector('.modal-close')!.addEventListener('click', closeModal);
 
   const actions = dialog.querySelector('.modal-actions')!;

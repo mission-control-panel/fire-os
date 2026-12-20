@@ -1,5 +1,6 @@
-import { addMonths, isValid, parseISO } from 'date-fns';
+import { isValid, parseISO } from 'date-fns';
 import { resolveFundBucket, DEFAULT_FUND_BUCKETS } from '../../lib/fundMatcher';
+import { localISODate, localISOMonth } from '../../lib/formatters';
 export { DEFAULT_FUND_BUCKETS };
 
 export type SWPPlanStatus = 'ready' | 'blocked' | 'disabled' | 'duplicate';
@@ -77,7 +78,7 @@ function freshNAV(entry: any): number | null {
 }
 
 function withdrawalKey(date = new Date()): string {
-  return `swp:${date.toISOString().slice(0, 7)}`;
+  return `swp:${localISOMonth(date)}`;
 }
 
 /** Pure SWP planning. It never changes holdings, expenses, or schedules. */
@@ -168,9 +169,12 @@ export function getSWPWithdrawalDates(fiTriggerDate: string): string[] {
   const startDate = parseISO(`${fiTriggerDate}-01T00:00:00Z`);
   if (!isValid(startDate)) throw new RangeError('Invalid SWP start month');
 
-  return Array.from({ length: 360 }, (_, index) =>
-    addMonths(startDate, index).toISOString().split('T')[0],
-  );
+  // Month arithmetic stays in UTC so the calendar dates never shift with the runtime timezone.
+  return Array.from({ length: 360 }, (_, index) => {
+    const date = new Date(startDate.getTime());
+    date.setUTCMonth(date.getUTCMonth() + index);
+    return date.toISOString().split('T')[0];
+  });
 }
 
 export async function recordMonthlyWithdrawal(
@@ -206,7 +210,7 @@ export async function recordMonthlyWithdrawal(
   }
   state.expenses ||= [];
   state.expenses.push({
-    date: operationDate.toISOString().slice(0, 10),
+    date: localISODate(operationDate),
     category: 'SWP',
     amount: plan.actualAmount,
     linkedToSWP: true,

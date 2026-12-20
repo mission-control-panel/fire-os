@@ -418,6 +418,68 @@ describe('truthful valuation coverage', () => {
   });
 });
 
+describe('MF/SIP double-count prevention (B3)', () => {
+  it('counts a fund only once when present in both MF and SIP with same schemeCode', () => {
+    const state = initializeState();
+    state.mf = {
+      fund1: { name: 'Test Fund', schemeCode: '123', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.sip = {
+      sip1: { name: 'Test Fund', schemeCode: '123', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.nav = {
+      '123': { schemeCode: '123', nav: 100, timestamp: new Date().toISOString(), ttl: 3_600_000 },
+    };
+
+    const result = totalNetWorth(state);
+    // Fund should be counted once: 10 units * 100 NAV = 1000, not 2000
+    expect(result.netWorth).toBe(1000);
+    expect(result.breakdown.mf).toBe(1000);
+    expect(result.breakdown.sip).toBe(0);
+    // Valuation source should show the fund once
+    expect(result.valuation.sources.filter(s => s.holding === 'Test Fund').length).toBe(1);
+  });
+
+  it('counts a fund only once when present in both MF and SIP with same normalized name (no schemeCode)', () => {
+    const state = initializeState();
+    state.mf = {
+      fund1: { name: 'HDFC Top 100 Fund', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.sip = {
+      sip1: { name: 'hdfc top 100 fund', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.nav = {};
+
+    const result = totalNetWorth(state);
+    // No NAV, so netWorth = 0, but should not double-count
+    expect(result.netWorth).toBe(0);
+    expect(result.breakdown.mf).toBe(0);
+    expect(result.breakdown.sip).toBe(0);
+    // Valuation source should show the fund once
+    expect(result.valuation.sources.filter(s => s.holding.toLowerCase().includes('hdfc top 100')).length).toBe(1);
+  });
+
+  it('does NOT deduplicate when funds have different schemeCodes and different names', () => {
+    const state = initializeState();
+    state.mf = {
+      fund1: { name: 'Fund A', schemeCode: '111', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.sip = {
+      sip1: { name: 'Fund B', schemeCode: '222', units: 10, startDate: '2025-01', monthlyAmount: 1000 },
+    };
+    state.nav = {
+      '111': { schemeCode: '111', nav: 100, timestamp: new Date().toISOString(), ttl: 3_600_000 },
+      '222': { schemeCode: '222', nav: 200, timestamp: new Date().toISOString(), ttl: 3_600_000 },
+    };
+
+    const result = totalNetWorth(state);
+    // Both should be counted: 10*100 + 10*200 = 3000
+    expect(result.netWorth).toBe(3000);
+    expect(result.breakdown.mf).toBe(1000);
+    expect(result.breakdown.sip).toBe(2000);
+  });
+});
+
 describe('roadmap calculations', () => {
   it('exposes the canonical net-worth calculator through feature ports', () => {
     expect(createFeaturePorts().calculations.totalNetWorth).toBe(totalNetWorth);

@@ -23,7 +23,9 @@
   - `docs/backend.md` for persistence/APIs/deploy
   - `docs/ai.md` for Assistant behavior
   - `docs/README.md` for setup or operational questions
+  - `docs/UI-UX.md` for design principles, components, patterns, and screen templates
   Read more than one when the change crosses areas.
+- Before starting any UI work (screen, component, form, color, typography, layout, accessibility), invoke the **`ui-ux-pro-max`** skill to validate the plan against `docs/UI-UX.md` and `docs/ui.md` before coding. Document the ui-ux skill check in your implementation plan.
 - Check the current source and tests; documentation is a map, not a substitute
   for verifying current behavior.
 - Before editing, make a concise implementation plan: intended change, affected

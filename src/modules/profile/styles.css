@@ -344,3 +344,19 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-editable-field {
+    transition: none;
+  }
+  .btn-primary,
+  .btn-secondary {
+    transition: none;
+  }
+  .demat-card {
+    transition: none;
+  }
+  .modal-actions button {
+    transition: none;
+  }
+}

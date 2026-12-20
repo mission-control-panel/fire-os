@@ -25,7 +25,7 @@ describe('canonical SIP math', () => {
   it('keeps crash and FI boundary vectors finite and non-negative', () => {
     expect(crashProtocol(-1000, 0, 100)).toEqual({ drawdownPercent: 0, deployAmount10: 0, deployAmount15: 0, deployAmount25: 0 });
     expect(fiGoalProgress(-1000, -500)).toEqual({ fiTarget: 0, progressPercent: 0, yearsRemaining: 0 });
-    expect(fiGoalProgress(2500000, 100000)).toMatchObject({ fiTarget: 2500000, progressPercent: 100, yearsRemaining: 0 });
+    expect(fiGoalProgress(2500000, 100000 / 12)).toMatchObject({ fiTarget: 2500000, progressPercent: 100, yearsRemaining: 0 });
   });
 });
 

@@ -19,3 +19,7 @@ bearer_token_env_var = "GITHUB_TOKEN"
 
 [mcp_servers.trello]
 url = "https://mcp.trello.com/v1"
+
+[mcp_servers.firebase]
+command = "firebase"
+args = ["mcp"]

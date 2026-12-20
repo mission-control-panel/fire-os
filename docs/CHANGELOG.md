@@ -17,6 +17,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metadata-only `casImports` history shown on Profile and the dashboard.
   Deterministic read-only assistant tools (FIRE26-21) ground chat context in
   the same calculation engines the UI uses.
+- **Local date helpers**: `localISODate()` and `localISOMonth()` in
+  `src/lib/formatters.ts` replace user-facing `toISOString().slice(0,10)` usage;
+  all user-facing call sites converted. UTC cache keys and API-constructed
+  dates intentionally left as UTC.
+- **Hostile CAS scheme name regression test**: `e2e/cas-refresh.spec.ts` adds a
+  test with `<img onerror=...>` scheme name; 3/3 tests pass.
+- **Security audit reports**: `docs/reports/S4-innerHTML-audit.md`, `docs/reports/S6-firestore-rules-audit.md`,
+  `docs/reports/S7-disclosure.md`, `docs/reports/S8-S9-console-localstorage-audit.md`,
+  `docs/reports/S10-firebase-appcheck-audit.md`, `docs/reports/S11-mcp-config-review.md`,
+  `docs/reports/B3-mf-sip-double-count.md`; `docs/UI-UX.md` (design guideline v1.0).
+- **Firestore rules UID isolation confirmed**: 20/20 emulator tests pass via
+  `npm run test:rules:emulator`.
+- **OpenRouter data handling disclosure**: documents what leaves the browser
+  (sanitized context + optional exact figures), where it goes (Worker → OpenRouter
+  free models), and provider terms.
+- **S4 innerHTML audit**: 24 `dangerouslySetInnerHTML` sites audited; 1 live in
+  React bundle (fully escaped via `escapeHtml`); all high-risk legacy `innerHTML`
+  interpolations escaped (`escapeHtml` widened to `unknown` for String coercion);
+  legacy profile/insurance/esop templates unmounted.
+- **S6 Firestore rules audit**: `docs/reports/S6-firestore-rules-audit.md` with 20/20 emulator
+  tests covering UID isolation on `users/{uid}/portfolio/state` and
+  `users/{uid}/portfolio/state/holdings/{holdingId}`.
+- **S7 OpenRouter disclosure**: `docs/reports/S7-disclosure.md` documents data flow, provider
+  terms, and free-model inference boundaries.
+- **S8/S9 console/localStorage audit**: `docs/reports/S8-S9-console-localstorage-audit.md` —
+  `logger.ts` gates production; esop/currency `console.log` carry financial values
+  (local only); no PAN/secrets/tokens in localStorage; full portfolio state stored
+  by design (local-first).
+- **S10 App Check audit**: `docs/reports/S10-firebase-appcheck-audit.md` — App Check not enabled;
+  enabling requires owner-provided `VITE_FIREBASE_RECAPTCHA_SITE_KEY` and
+  `initializeAppCheck` in `src/lib/firebase.ts`.
+- **S11 MCP config review**: `docs/reports/S11-mcp-config-review.md` — `.codex/config.toml` has
+  no secrets; Cloudflare, GitHub, Trello servers relevant; keep tracked.
+- **B3 MF/SIP double-count verified**: `docs/reports/B3-mf-sip-double-count.md` — confirmed
+  latent double-count in `totalNetWorth` when both `mf` and `sip` maps hold the
+  same fund; CAS import indexes `sip` only; fix requires owner approval (finance
+  math change).
+- **B6 date regression test**: `src/lib/formatters.test.ts` — 00:30 local date
+  boundary, UTC-divergence check (east-of-UTC zones), padding; 631/631 pass.
+- **R1/R2 cleanup**: `dist/` (build output, gitignored) and `.reference/myFinance/`
+  (MIT-licensed external project) removed locally; never tracked.
 - **Goal Wizard**: new `/goals` route (React component) for creating, editing, deleting and reordering financial planning goals. The wizard renders the `Goal` type from `src/types/state.ts` — name, kind, target amount, target date, monthly contribution, priority and risk bucket — and persists goals directly onto `appState.goals`. Uses the shared UI kit (`Button`, `Input`, `Card`, `Select`).
 - **Select options prop**: `src/app/ui/Select.tsx` now accepts a pre-computed `options` array in addition to `children`, so consumers can pass option lists declaratively instead of wrapping `SelectItem` elements by hand.
 - **SWP Scheduler UI**: enhanced SWP Scheduler with fund bucket selection, redemption plan table, and monthly withdrawal configuration. Users can now configure monthly withdrawal amount, start date, fund redemption order, and view a summary of projected redemptions.
@@ -90,6 +131,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VITE_CORSPROXY_API_KEY` build variable (and the deploy-workflow secret), the
   `corsproxy.io`/`query1.finance.yahoo.com` CSP `connect-src` entries, and the client
   proxy-key guards are removed; caching, TTLs and graceful degradation are unchanged.
+- **Date handling**: all user-facing date displays now use `localISODate()` and
+  `localISOMonth()` (local calendar day/month) instead of `toISOString().slice(0,10)`
+  (UTC day), eliminating the IST 00:00–05:30 day-shift bug. UTC cache keys and
+  API-constructed dates (e.g., NAV cache timestamps) intentionally remain UTC.
+- **`escapeHtml` widened**: now accepts `unknown` (coerces via `String()`) so numeric
+  interpolations in string templates are safe; numeric `value=` attributes are
+  intentionally not escaped — zod `persistedPortfolioSchema` rejects tampered
+  types at every trust boundary (storage, backup-import, CSV-import).
+- **`getSWPWithdrawalDates` fixed**: UTC month arithmetic prevents cross-month
+  drift; `policyLifecycle` uses calendar-day math (was `Math.ceil` → -0 bug
+  keeping expired policies in "expiring-soon" for a day).
+- **CAS import preview hardening**: `profile/index.ts:1541-1545` escapes
+  `result.asOnDate`, `investor.name`, `investor.pan`, `h.schemeName` via
+  `escapeHtml` (defense-in-depth; React preview is JSX-safe).
 
 ### Removed
 - **Owner-specific values from configuration and UI**: dead `CONFIG` fields
@@ -238,6 +293,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **motion-reduce CSS fix**: Replaced invalid `motion-reduce: animation-none` in `src/modules/esop/styles.css` with proper `@media (prefers-reduced-motion: reduce) { .animate-pulse { animation: none; } }` rule.
 - **CSS token fixes in auth styles**: Fixed `.form-group input:focus { background: var(--text-primary) }` which made text unreadable by setting background to `var(--bg-primary)`. Replaced undefined `--color-danger-rgb` with `var(--color-danger-light)`, undefined `--color-primary-rgb` with literal `rgba(245, 158, 11, 0.3)`, and undefined `--color-background` with `var(--bg-secondary)` for Google button.
 - **Duplicate Phosphor imports removed**: Removed duplicate `import { PlayIcon, PauseIcon, BarChartIcon } from '@phosphor-icons/react';` lines from `src/modules/calculators/index.ts` (lines 12-13). `BarChartIcon` does not exist in the package; tab buttons now use plain text labels.
+- **IST date-shift bug (B2/B6)**: user-facing dates used `toISOString().slice(0,10)` (UTC day), shifting dates for IST users 00:00–05:30. Fixed with `localISODate()`/`localISOMonth()` in `src/lib/formatters.ts`; all user-facing call sites converted. UTC cache keys and API dates intentionally left UTC. Regression test `src/lib/formatters.test.ts` covers 00:30 boundary and UTC-divergence.
+- **`getSWPWithdrawalDates` month arithmetic**: used local `Date` causing cross-month drift; rewritten with UTC month math.
+- **`policyLifecycle` calendar-day math**: old `Math.ceil` produced -0, keeping expired policies in "expiring-soon" for a day; fixed to calendar-day difference.
+- **CAS import preview XSS (S1/S4)**: `profile/index.ts:1541-1545` now escapes `result.asOnDate`, `investor.name`, `investor.pan`, `h.schemeName` via `escapeHtml` (defense-in-depth; React preview is JSX-safe).
+- **swp-scheduler test TZ fix**: replaced UTC instant with local `new Date(2026, 1, 28, 23, 59, 59)` for deterministic IST behavior.
 
 ## [3.0.0] - 2026-10-03
 

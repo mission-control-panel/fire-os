@@ -28,6 +28,8 @@ describe('persisted data migrations', () => {
     const migrated = migratePortfolioEnvelope(legacyV4Envelope) as { data: Record<string, any> };
     expect(isPortfolioEnvelope(migrated)).toBe(true);
     expect('coorgCorpus' in migrated.data).toBe(false);
+    expect(migrated.data.profile.monthlyExpenses).toBe(80000);
+    expect(migrated.data.profile.annualExpenses).toBeUndefined();
     expect(migrated.data.goals).toHaveLength(1);
     expect(migrated.data.goals[0]).toMatchObject({
       id: 'goal-home',

@@ -158,12 +158,12 @@ export function crashProtocol(
  * Calculates progress towards Financial Independence target
  *
  * @param currentCorpus - Current investment corpus in rupees
- * @param annualExpenses - Annual living expenses in rupees
+ * @param monthlyExpenses - Monthly living expenses in rupees (legacy; use monthlyExpenses for new code)
  * @returns FI target, progress %, and years remaining (0 if already achieved, null if not yet achieved)
  */
 export function fiGoalProgress(
   currentCorpus: number,
-  annualExpenses: number
+  monthlyExpenses: number
 ): {
   fiTarget: number;
   progressPercent: number;
@@ -171,7 +171,7 @@ export function fiGoalProgress(
 } {
   // FI target = 25 × annual expenses (safe withdrawal rule: 4% per year)
   const corpus = boundedNonNegative(currentCorpus);
-  const expenses = boundedNonNegative(annualExpenses);
+  const expenses = boundedNonNegative(monthlyExpenses) * 12;
   const fiTarget = Math.min(expenses * 25, MAX_FINANCIAL_VALUE);
 
   // Handle edge case: 0 expenses

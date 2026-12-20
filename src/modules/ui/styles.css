@@ -189,6 +189,22 @@
   }
 }
 
+/* Neutralise form field and button transitions for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .form-field-wrapper input,
+  .form-field-wrapper textarea {
+    transition: none;
+  }
+  .form-field-wrapper input:focus,
+  .form-field-wrapper textarea:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 18%, transparent);
+  }
+  button[class*='btn-'] {
+    transition: none;
+  }
+}
+
 /* ========== BUTTON STYLES ========== */
 
 button[class*='btn-'] {

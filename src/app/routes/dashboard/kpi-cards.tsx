@@ -1,5 +1,5 @@
 import { Card, Table, TableBody, TableCell, TableRow } from '../../ui';
-import { formatCurrency, formatPercentage } from '../../../lib/formatters';
+import { formatCurrency, formatPercentage, localISODate } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
 import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
@@ -107,11 +107,13 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
     ...netWorth.breakdown,
     liabilities: netWorth.liabilities,
     currentAge: age,
-    annualExpenses: Math.max(0, state.profile.annualExpenses || 0) * 12,
+    monthlyExpenses: Math.max(0, state.profile.monthlyExpenses || 0) * 12,
     monthlyContribution,
     taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
     dataComplete: !netWorth.valuation.hasUnknownValues,
     assumptions,
+    retirementAge: state.profile.retirementAge ?? undefined,
+    lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
   });
   const label = projection.status === 'projected'
     ? 'On track under assumptions'
@@ -250,7 +252,7 @@ function GoalProgressCard({ goal, today }: { goal: Goal; today: string }) {
 /** Progress cards for each user-defined planning goal. */
 function GoalCards({ state }: { state: FireOSState }) {
   if (state.goals.length === 0) return null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localISODate();
   return (
     <>
       {state.goals.map((goal) => (
@@ -281,8 +283,8 @@ export function PortfolioSummary({ state }: { state: FireOSState }) {
           </p>
         </Card>
         <SummaryStat label="FI Target" value={fi.targetSet ? formatCurrency(fi.fiTarget ?? 0, 0) : 'Not set'} />
-        <SummaryStat label="Annual Expenses" value={formatCurrency((state.profile.annualExpenses || 0) * 12, 0)} />
-        <SummaryStat label="Monthly Buffer" value={formatCurrency(state.profile.annualExpenses || 0, 0)} />
+        <SummaryStat label="Annual Expenses" value={formatCurrency((state.profile.monthlyExpenses || 0) * 12, 0)} />
+        <SummaryStat label="Monthly Buffer" value={formatCurrency(state.profile.monthlyExpenses || 0, 0)} />
         {ASSET_CLASSES.map(([key, label]) => (
           <SummaryStat key={key} label={label} value={formatCurrency(breakdown[key], 0)} />
         ))}

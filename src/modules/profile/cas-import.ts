@@ -1,5 +1,6 @@
 import type { DematHolding, SIPFund } from '../../types/portfolio';
 import type { CASParseResult } from './pdf-parser';
+import { localISOMonth } from '../../lib/formatters';
 
 /**
  * Normalize a name for case-insensitive, whitespace-insensitive comparison.
@@ -90,7 +91,7 @@ export function planCasImport(
     // Match by normalized name.
     matchedKey = sipByName.get(normalizeName(h.schemeName));
 
-    const startDate = h.navDate ? h.navDate.substring(0, 7) : new Date().toISOString().slice(0, 7);
+    const startDate = h.navDate ? h.navDate.substring(0, 7) : localISOMonth();
 
     if (matchedKey) {
       const existing = sip[matchedKey];

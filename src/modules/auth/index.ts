@@ -7,6 +7,8 @@ import { validateLoginForm, validateSignupForm, validatePasswordResetEmail } fro
 import { loginUser, loginWithGoogle, signupUser, sendPasswordReset } from './firebaseAuth';
 import { getOptionalAuth } from '../../lib/firebase';
 import { CONFIG } from '../../lib/config';
+import { createModal, initModalContainer, closeModal } from '../ui/Modal';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 
 /**
@@ -323,7 +325,7 @@ async function handleForgotPassword(e: Event): Promise<void> {
 
   try {
     await sendPasswordReset(email);
-    showSuccessModal('Email Sent', `Password reset email has been sent to ${email}. Check your inbox.`);
+    showSuccessModal('Email Sent', `Password reset email has been sent to ${escapeHtml(email)}. Check your inbox.`);
   } catch (error: any) {
     showErrorModal('Error', error.message || 'Failed to send reset email. Please try again.');
   }
@@ -540,38 +542,20 @@ function setButtonLoading(loading: boolean, form: 'login' | 'signup'): void {
  * Show success modal
  */
 function showSuccessModal(title: string, message: string): void {
-  const modal = createModal(title, message, true);
-  document.body.appendChild(modal);
-  modal.querySelector('button')?.addEventListener('click', () => {
-    modal.remove();
-  });
+  initModalContainer();
+  createModal(title, message, [
+    { label: 'Close', onClick: closeModal, isPrimary: true },
+  ]);
 }
 
 /**
  * Show error modal
  */
 function showErrorModal(title: string, message: string): void {
-  const modal = createModal(title, message, false);
-  document.body.appendChild(modal);
-  modal.querySelector('button')?.addEventListener('click', () => {
-    modal.remove();
-  });
-}
-
-/**
- * Create modal dialog element
- */
-function createModal(title: string, message: string, isSuccess: boolean): HTMLElement {
-  const modal = document.createElement('div');
-  modal.className = 'auth-modal';
-  modal.innerHTML = `
-    <div class="auth-modal-content">
-      <h2>${title}</h2>
-      <p>${message}</p>
-      <button>${isSuccess ? 'Close' : 'OK'}</button>
-    </div>
-  `;
-  return modal;
+  initModalContainer();
+  createModal(title, message, [
+    { label: 'OK', onClick: closeModal, isPrimary: true },
+  ]);
 }
 
 /**

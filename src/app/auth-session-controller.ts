@@ -6,6 +6,9 @@ import type { PortfolioSession } from './portfolio-session';
 import type { PortfolioEnvelope } from '../types/firebase';
 import type { FireOSState } from '../types/state';
 import { analyzeCrashProtocol, portfolioSafetyReport } from '../modules/financial-safety/safety-engine';
+import { getLogger } from '../lib/logger';
+
+const logger = getLogger();
 import { applyPersistedState } from '../types/state';
 import { applyEnvelopeToState, buildEnvelopeFromState, mergeEnvelopes } from '../lib/merge';
 import { persistPortfolioState } from '../lib/storage';
@@ -276,7 +279,7 @@ export class AuthSessionController {
             });
             const trigger = alert.severity === 'medium' ? 10 : alert.severity === 'high' ? 15 : 25;
             alert.deployAmount = crash.levels.find(level => level.drawdownTriggerPercent === trigger)?.amount ?? undefined;
-            console.info('Crash alert detected:', {
+            logger.log('Crash alert detected:', {
               crashPercentage: alert.crashPercentage,
               severity: alert.severity,
               deployAmount: alert.deployAmount,
@@ -306,7 +309,7 @@ export class AuthSessionController {
     return Boolean(
       state.profile.name.trim()
         || state.profile.age
-        || state.profile.annualExpenses
+        || state.profile.monthlyExpenses
         || state.profile.fiTarget
         || state.profile.monthlyIncome
         || Object.keys(state.mf).length

@@ -49,10 +49,18 @@ export function policyLifecycle(policy: InsurancePolicy, options: { today?: Date
   if (!policy.expiryDate) return { policy, status: 'no-expiry', daysRemaining: null };
   const expiry = parseExpiry(policy.expiryDate);
   if (!Number.isFinite(expiry)) return { policy, status: 'unknown', daysRemaining: null };
-  const daysRemaining = Math.ceil((expiry - today.getTime()) / DAY_MS);
+  // Compare calendar days, not raw instants: ceil() on a sub-day negative gave -0,
+  // which is not < 0, so an expired policy stayed "expiring-soon" for a whole day.
+  const daysRemaining = Math.round((startOfDay(expiry) - startOfDay(today.getTime())) / DAY_MS);
   if (daysRemaining < 0) return { policy, status: 'expired', daysRemaining };
   if (daysRemaining <= renewalWindowDays) return { policy, status: 'expiring-soon', daysRemaining };
   return { policy, status: 'active', daysRemaining };
+}
+
+function startOfDay(time: number): number {
+  const date = new Date(time);
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
 }
 
 export function summarizePolicyCoverage(policies: readonly InsurancePolicy[] = [], options: { today?: Date } = {}): Record<InsurancePolicyKind, number> {

@@ -1,6 +1,7 @@
 import { calculateLTCGHarvestPlan } from './ltcg-planner';
 import { formatCurrency } from '../../../lib/formatters';
 import { createFeatureContext, type FeatureContext } from '../../../core/feature-context';
+import { escapeHtml } from '@/lib/sanitize';
 import './styles.css';
 
 let moduleContainerId = 'tax';
@@ -107,7 +108,7 @@ export function renderTax(container?: HTMLElement, context: FeatureContext = act
                 </tr>
               ` : plan.recommendations.map(rec => `
                 <tr>
-                  <td>${rec.fundName}</td>
+                  <td>${escapeHtml(rec.fundName)}</td>
                   <td class="num-col">${formatCurrency(rec.longTermValue)}</td>
                   <td class="num-col">${formatCurrency(rec.ltcgGains)}</td>
                   <td class="num-col highlighted-value">${formatCurrency(rec.recommendedHarvestAmount)}</td>

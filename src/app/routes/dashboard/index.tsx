@@ -55,7 +55,7 @@ export function Dashboard({
       </div>
       <CrashAlertBanner />
       <DipAlertBanner state={state} />
-      {(!state.profile.monthlyIncome || !state.profile.annualExpenses || Object.keys(state.sip).length + Object.keys(state.mf).length === 0) ? (
+      {(!state.profile.monthlyIncome || !state.profile.monthlyExpenses || Object.keys(state.sip).length + Object.keys(state.mf).length === 0) ? (
         <div className="rounded-lg border border-(--color-border) bg-(--color-surface-raised) p-4 text-sm">
           <p className="font-semibold text-(--color-foreground)">Get started in 3 steps</p>
           <ol className="mt-2 list-decimal space-y-1 pl-5 text-(--color-muted-foreground)">

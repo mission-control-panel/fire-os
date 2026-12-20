@@ -119,11 +119,20 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
     sources.push({ holding, status, ...(entry?.timestamp ? { asOf: entry.timestamp } : {}), ...(entry?.source ? { source: entry.source } : {}) });
   };
 
+  // Track MF funds by schemeCode and normalized name to avoid double-counting with SIP
+  const mfSchemeCodes = new Set<string>();
+  const mfNames = new Set<string>();
+  function normalizeName(name: string): string {
+    return name.trim().toLowerCase().replace(/\s+/g, ' ');
+  }
+
   // MF holdings: SIPFunds - units × NAV from cache
   const mf = Object.entries(state.mf).reduce((sum, [, fund]) => {
     const entry = fund.schemeCode ? state.nav[fund.schemeCode] : undefined;
     const status = fund.units === 0 ? 'zero' : valuationStatus(entry);
     addSource(fund.name, status, entry);
+    if (fund.schemeCode) mfSchemeCodes.add(fund.schemeCode);
+    mfNames.add(normalizeName(fund.name));
     return status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
   }, 0);
 
@@ -133,14 +142,18 @@ export function totalNetWorth(state: FireOSState): TotalNetWorthKPI {
   // EPF holdings: simple amount
   const epf = Object.values(state.epf).reduce((sum, holding) => sum + (holding.amount || 0), 0);
 
-  // SIP holdings: units × current NAV from cache
+  // SIP holdings: units × current NAV from cache — skip if already counted in MF
   const sip = Object.entries(state.sip).reduce((sum, [, fund]) => {
     // Try to get scheme code: from fund.schemeCode
     const navCacheKey = fund.schemeCode;
     const entry = navCacheKey ? state.nav[navCacheKey] : undefined;
     const status = fund.units === 0 ? 'zero' : valuationStatus(entry);
-    addSource(fund.name, status, entry);
-    return status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
+    // Skip if this fund was already counted in MF (by schemeCode or normalized name)
+    const isDuplicate = (navCacheKey && mfSchemeCodes.has(navCacheKey)) || mfNames.has(normalizeName(fund.name));
+    if (!isDuplicate) {
+      addSource(fund.name, status, entry);
+    }
+    return isDuplicate || status === 'missing' ? sum : sum + (fund.units * (entry?.nav ?? 0) || 0);
   }, 0);
 
   // ESOP holdings: simple amount
@@ -302,10 +315,28 @@ export function sipStatus(state: FireOSState): SIPStatusKPI {
   };
 }
 
+/** Memoization for portfolio XIRR estimated flows.
+ * Keyed by fund key + start month + monthly amount + current value + calendar month.
+ * Cleared when month changes or cache bound exceeded. */
+const PORTFOLIO_XIRR_CACHE_BOUND = 128;
+const portfolioXirrCache = new Map<string, { flows: CashFlow[]; currentValue: number }>();
+let portfolioXirrCacheMonth = '';
+
+function getPortfolioXirrCacheKey(fundKey: string, startMonth: string, monthlyAmount: number, currentValue: number): string {
+  return `${fundKey}|${startMonth}|${monthlyAmount}|${currentValue}|${portfolioXirrCacheMonth}`;
+}
+
 function calculatePortfolioXirr(
   state: FireOSState,
   funds: SIPStatusKPI['funds'],
 ): { rate: number | null; provenance: SIPStatusKPI['totalXIRRProvenance'] } {
+  // Clear cache on month rollover
+  const month = new Date().toISOString().slice(0, 7);
+  if (month !== portfolioXirrCacheMonth) {
+    portfolioXirrCache.clear();
+    portfolioXirrCacheMonth = month;
+  }
+
   // Partial coverage: compute over priced (current) funds only.
   const pricedFunds = funds.filter((fund) => fund.valuation === 'current' && fund.currentValue !== null);
   if (pricedFunds.length === 0) {
@@ -354,10 +385,21 @@ function calculatePortfolioXirr(
   for (const fund of pricedFunds) {
     const source = state.sip[fund.key];
     if (!source || source.monthlyAmount <= 0 || fund.currentValue === null || !/^\d{4}-\d{2}/.test(source.startDate)) continue;
-    const start = parse(source.startDate.slice(0, 7), 'yyyy-MM', new Date(2000, 0, 1));
-    if (!isValid(start)) continue;
-    const months = Math.max(1, differenceInCalendarMonths(new Date(), start) + 1);
-    for (let index = 0; index < months; index += 1) estimatedFlows.push({ date: addMonths(start, index), amount: -source.monthlyAmount });
+    const startMonth = source.startDate.slice(0, 7);
+    const cacheKey = getPortfolioXirrCacheKey(fund.key, startMonth, source.monthlyAmount, fund.currentValue);
+    const cached = portfolioXirrCache.get(cacheKey);
+    if (cached) {
+      estimatedFlows.push(...cached.flows);
+    } else {
+      const start = parse(startMonth, 'yyyy-MM', new Date(2000, 0, 1));
+      if (!isValid(start)) continue;
+      const months = Math.max(1, differenceInCalendarMonths(new Date(), start) + 1);
+      const flows: CashFlow[] = [];
+      for (let index = 0; index < months; index += 1) flows.push({ date: addMonths(start, index), amount: -source.monthlyAmount });
+      if (portfolioXirrCache.size >= PORTFOLIO_XIRR_CACHE_BOUND) portfolioXirrCache.clear();
+      portfolioXirrCache.set(cacheKey, { flows, currentValue: fund.currentValue });
+      estimatedFlows.push(...flows);
+    }
   }
   const currentValue = pricedFunds.reduce((sum, fund) => sum + (fund.currentValue ?? 0), 0);
   if (currentValue <= 0 || estimatedFlows.length === 0) return { rate: null, provenance: 'unavailable' };

@@ -12,10 +12,12 @@
  * model, and drops the legacy owner-keyed `watchdogRules` object (it had no UI
  * and only ever held defaults) so the generic rules array can take its place.
  *
- * This module is intentionally shape-agnostic (plain records; its one import is
+ * This module is intentionally shape-agnostic (plain records; its imports are
  * the pure classifier, which imports only types) to avoid an import cycle with
  * the state module that consumes it.
  */
+
+import { isRecord } from './record';
 
 import { classifyFundName } from './fundMatcher';
 
@@ -29,10 +31,6 @@ const LEGACY_COORG_KEYS = ['coorgCorpus', 'coorgStartDate', 'coorgTarget', 'coor
 const LEGACY_GOAL_ALLOCATION = 500000;
 
 type Json = Record<string, unknown>;
-
-function isRecord(value: unknown): value is Json {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function finite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
@@ -120,8 +118,15 @@ export function migratePersistedData(value: unknown): unknown {
     data.esopDetails = esopCopy;
   }
 
-  // Fund buckets: give every holding an explicit bucket once, so classification
-  // never depends on a fund name at read time.
+  // Profile: migrate legacy annualExpenses to monthlyExpenses
+  if (isRecord(data.profile)) {
+    const profileCopy: Json = { ...data.profile };
+    if ('annualExpenses' in profileCopy && !('monthlyExpenses' in profileCopy)) {
+      profileCopy.monthlyExpenses = profileCopy.annualExpenses;
+    }
+    delete profileCopy.annualExpenses;
+    data.profile = profileCopy;
+  }
   if ('sip' in data) data.sip = assignBuckets(data.sip);
   if ('mf' in data) data.mf = assignBuckets(data.mf);
 

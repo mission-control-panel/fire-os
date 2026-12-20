@@ -1,3 +1,5 @@
+import { isRecord } from './record';
+
 export const LEDGER_SCHEMA_VERSION = 1;
 export const MAX_LEDGER_ROWS = 10_000;
 
@@ -228,10 +230,6 @@ function coerceCsvRow(row: Record<string, unknown>): Record<string, unknown> {
     amountPaise: row.amountPaise === '' ? undefined : Number(row.amountPaise),
     quantityMicros: row.quantityMicros === '' || row.quantityMicros === undefined ? undefined : Number(row.quantityMicros),
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function hasExactKeys(value: Record<string, unknown>, keys: string[]): boolean {

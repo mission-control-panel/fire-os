@@ -29,7 +29,8 @@ export interface RetirementProjectionInput {
   currentAge: number;
   retirementAge: number;
   lifeExpectancy: number;
-  annualExpenses: number;
+  /** Annual rupees as passed by callers (stored monthly x12); the engine grows it by inflation. */
+  monthlyExpenses: number;
   annualInflation: number;
   expectedReturn: number;
   withdrawalRate: number;
@@ -63,12 +64,17 @@ export interface RetirementAssetValues {
 export interface DefaultRetirementProjectionInput extends RetirementAssetValues {
   liabilities: number;
   currentAge: number;
-  annualExpenses: number;
+  /** Annual rupees as passed by callers (stored monthly x12); the engine grows it by inflation. */
+  monthlyExpenses: number;
   monthlyContribution: number;
   taxRate: number;
   dataComplete: boolean;
   /** User assumptions (fractions); defaults 10% return / 6% inflation / 4% withdrawal / 10% step-up. */
   assumptions?: { expectedReturn?: number; inflation?: number; withdrawalRate?: number; sipStepUp?: number };
+  /** Planned retirement age (defaults to age + 25 if not set). */
+  retirementAge?: number | null;
+  /** Expected life expectancy (defaults to 85 if not set). */
+  lifeExpectancy?: number | null;
 }
 
 export interface RetirementProjection {
@@ -155,9 +161,9 @@ export function projectDefaultRetirement(input: DefaultRetirementProjectionInput
     assets: retirementAssetsFromValues(input),
     liabilities: input.liabilities,
     currentAge: input.currentAge,
-    retirementAge: Math.max(input.currentAge, input.currentAge + 10),
-    lifeExpectancy: 85,
-    annualExpenses: input.annualExpenses,
+    retirementAge: input.retirementAge ?? Math.max(input.currentAge + 25, input.currentAge + 10),
+    lifeExpectancy: input.lifeExpectancy ?? 85,
+    monthlyExpenses: input.monthlyExpenses,
     annualInflation: input.assumptions?.inflation ?? 0.06,
     expectedReturn: input.assumptions?.expectedReturn ?? 0.1,
     withdrawalRate: input.assumptions?.withdrawalRate ?? 0.04,
@@ -176,7 +182,7 @@ function validInput(input: RetirementProjectionInput): boolean {
   return Number.isFinite(input.currentAge) && input.currentAge >= 0
     && Number.isFinite(input.retirementAge) && input.retirementAge >= input.currentAge
     && Number.isFinite(input.lifeExpectancy) && input.lifeExpectancy >= input.retirementAge
-    && finiteNonNegative(input.annualExpenses)
+    && finiteNonNegative(input.monthlyExpenses)
     && Number.isFinite(input.annualInflation) && input.annualInflation > -1
     && Number.isFinite(input.expectedReturn) && input.expectedReturn > -1
     && Number.isFinite(input.withdrawalRate) && input.withdrawalRate > 0 && input.withdrawalRate <= 1
@@ -194,7 +200,7 @@ function projectAssumptions(input: RetirementProjectionInput): RetirementProject
     currentAge: input.currentAge,
     retirementAge: input.retirementAge,
     lifeExpectancy: input.lifeExpectancy,
-    annualExpenses: input.annualExpenses,
+    monthlyExpenses: input.monthlyExpenses,
     annualInflation: input.annualInflation,
     expectedReturn: input.expectedReturn,
     withdrawalRate: input.withdrawalRate,
@@ -219,12 +225,12 @@ export function projectRetirement(input: RetirementProjectionInput): RetirementP
     sustainableThroughLifeExpectancy: null, assumptions,
   });
   if (!validInput(input)) return unavailable('invalid-input');
-  if (input.annualExpenses <= 0) return unavailable('missing-expenses');
+  if (input.monthlyExpenses <= 0) return unavailable('missing-expenses');
   if (input.manualTargetCorpus === 0) return unavailable('zero-target');
 
   const yearsToRetirement = input.retirementAge - input.currentAge;
   const inflationFactor = Math.pow(1 + input.annualInflation, yearsToRetirement);
-  const retirementExpenses = input.annualExpenses * inflationFactor;
+  const retirementExpenses = input.monthlyExpenses * inflationFactor;
   const taxFactor = Math.max(1e-9, 1 - (input.taxRate ?? 0));
   const grossPensionAtRetirement = (input.annualPensionIncome ?? 0) * inflationFactor;
   const netPensionAtRetirement = grossPensionAtRetirement * taxFactor;

@@ -145,6 +145,13 @@ already use the `goals`/`liquidationRules` shape pass through untouched. `mergeS
 sections, unions milestones and `goals`/`liquidationRules` by id, deduplicates
 history dates, and keeps metadata explicit.
 
+**Known double-count (latent)**: `mf` and `sip` are separate `SIPFund` maps and are
+both valued in KPIs (`totalNetWorth` in `src/modules/dashboard/kpis.ts` sums both
+maps independently). If the same underlying fund exists in both maps it will count
+twice. CAS import only indexes `sip` by normalized name, so pre-existing `mf`
+entries are not deduped. Documented in `docs/reports/B3-mf-sip-double-count.md`; fix requires
+owner approval (finance math change).
+
 The optional `transactionLedger` section is a versioned, bounded append-only
 contract from `src/lib/transaction-ledger.ts`. It stores money as integer paise
 and quantities as integer micro-units, keeps cost provenance explicit, and is
@@ -266,7 +273,7 @@ Core formulas and their code locations:
 | Emergency runway | Selected liquid assets / monthly expenses; UI floors to whole months | `src/modules/calculators/index.ts`, `src/lib/calculations.ts` |
 | SWP | Pure preview plans FIFO redemption across fresh-NAV fund units; explicit recording is idempotent, records the actual amount, and reduces units only after validation | `src/modules/calculators/swp-scheduler.ts` |
 | Insurance gap | Term target = max(annual income × 10, ₹1Cr); health target ₹20L for family ≤2 else ₹50L | `src/modules/plan/action-engine.ts`, `health-status.ts` |
-| Savings rate | (annual income − profile annualExpenses × 12) / annual income; `annualExpenses` is stored monthly (legacy key name), red <15%, yellow <30% | `src/modules/plan/health-status.ts` |
+| Savings rate | (annual income − profile monthlyExpenses × 12) / annual income; `monthlyExpenses` is stored monthly, red <15%, yellow <30% | `src/modules/plan/health-status.ts` |
 | Profile age | date-fns strict `YYYY-MM-DD` parse; age from the UTC calendar day of today with the anniversary taken in today's year; null on malformed/impossible/future DOB or years 0000–0099 | `src/types/portfolio.ts` |
 
 SWP previews never mutate holdings, expenses, or schedules. Manual recording is a
@@ -564,7 +571,7 @@ failure leaves portfolio unchanged. See [AI reference](ai.md#full-request-trace-
 
 - All monetary amounts are plain JavaScript numbers and app UI generally treats
   them as INR; there is no decimal/money type or server-side financial ledger.
-- `profile.annualExpenses` is stored monthly rupees; the key name is legacy.
+- `profile.monthlyExpenses` is stored monthly rupees.
   Annual figures are derived at each consumer as stored × 12 (Plan, Dashboard,
   Calculators); Emergency Runway uses the raw stored value as monthly.
 - `mf` and `sip` are separate `SIPFund` maps and are both valued in KPIs. Avoid
@@ -589,6 +596,21 @@ failure leaves portfolio unchanged. See [AI reference](ai.md#full-request-trace-
   is treated as zero rather than guessed. Crash levels are recommendations only
   and never create orders. Allocation drift uses the same validated target-band calculation in
   the calculator, dashboard, plan and Assistant context.
+- **Date handling**: user-facing dates use `localISODate()`/`localISOMonth()` in
+  `src/lib/formatters.ts` (local calendar day/month); UTC cache keys and
+  API-constructed dates remain UTC. This eliminates the IST 00:00–05:30 day-shift
+  bug from `toISOString().slice(0,10)`. Regression test in
+  `src/lib/formatters.test.ts`.
+- **Security audits completed (Dec 2026)**: `docs/reports/S4-innerHTML-audit.md` (24 sites, 1 live
+  React bundle fully escaped; all high-risk legacy `innerHTML` escaped; `escapeHtml`
+  widened to `unknown` for String coercion), `docs/reports/S6-firestore-rules-audit.md` (20/20
+  emulator tests, UID isolation confirmed), `docs/reports/S7-disclosure.md` (OpenRouter data flow),
+  `docs/reports/S8-S9-console-localstorage-audit.md` (no PAN/secrets/tokens in localStorage;
+  `logger.ts` gates prod; esop/currency `console.log` financial data local-only),
+  `docs/reports/S10-firebase-appcheck-audit.md` (App Check not enabled; needs owner
+  `VITE_FIREBASE_RECAPTCHA_SITE_KEY`), `docs/reports/S11-mcp-config-review.md` (`.codex/config.toml`
+  no secrets, all three servers relevant), `docs/reports/B3-mf-sip-double-count.md` (latent
+  double-count confirmed, needs owner approval).
 
 ## Build, route and test paths
 

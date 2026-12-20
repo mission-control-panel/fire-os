@@ -285,3 +285,9 @@
 .text-red { color: var(--color-danger); }
 .text-primary { color: var(--color-primary); }
 .text-secondary { color: var(--text-secondary); }
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-card { transition: none; }
+  .plan-progress-fill { transition: none; }
+  .action-item { transition: none; }
+}

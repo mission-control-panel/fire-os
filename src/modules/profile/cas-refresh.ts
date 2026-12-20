@@ -12,6 +12,7 @@ import {
 import type { CasImportRecord, CasStatementKind } from '../../types/state';
 import { MAX_CAS_IMPORTS } from '../../types/state';
 import { detectCasKind, parseAmount, parseDate, rowText, TX_KEYWORD, type PDFTextItem } from './pdf-parser';
+import { localISODate } from '../../lib/formatters';
 import type { CASParseResult } from './pdf-parser';
 
 export { detectCasKind };
@@ -119,7 +120,7 @@ export function summaryCasToLedgerTransactions(
 ): (LedgerTransaction & { instrumentId: string })[] {
   const date = result.asOnDate && /^\d{4}-\d{2}-\d{2}$/.test(result.asOnDate)
     ? result.asOnDate
-    : new Date().toISOString().slice(0, 10);
+    : localISODate();
   const normalized: NormalizedCasTransaction[] = result.holdings
     .filter((h) => h.type === 'soa' && h.balanceUnits > 0)
     .map((h) => ({

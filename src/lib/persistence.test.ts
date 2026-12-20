@@ -96,13 +96,13 @@ describe('portfolio persistence contracts', () => {
     expect(loadData()).toBeNull();
 
     localStorage.setItem('fireOS_v2', JSON.stringify({
-      profile: { name: 'Ada', age: 35, annualExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
+      profile: { name: 'Ada', age: 35, monthlyExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
       currentUser: { uid: 'should-not-load' },
     }));
     expect(loadData()).toBeNull();
 
     localStorage.setItem('fireOS_v2', JSON.stringify({
-      profile: { name: 'Ada', age: 35, annualExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
+      profile: { name: 'Ada', age: 35, monthlyExpenses: 100, fiTarget: 200, monthlyIncome: 300 },
     }));
     const normalized = loadData();
     expect(normalized?.profile.name).toBe('Ada');
@@ -336,7 +336,7 @@ describe('portfolio persistence contracts', () => {
   it('hands persisted history through loadData → app state → initAPIModule → save', () => {
     const series = makeHistorySeries(5);
     localStorage.setItem(getPortfolioStorageKey()!, JSON.stringify({
-      profile: { name: 'Ada', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
+      profile: { name: 'Ada', age: 35, monthlyExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
       marketHistory: { nifty: series },
     }));
 
@@ -359,7 +359,7 @@ describe('portfolio persistence contracts', () => {
   it('persists existing history when both the module cache and state are empty', () => {
     const series = makeHistorySeries(5);
     localStorage.setItem(getPortfolioStorageKey()!, JSON.stringify({
-      profile: { name: 'Ada', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
+      profile: { name: 'Ada', age: 35, monthlyExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
       marketHistory: { nifty: series },
     }));
     // Module cache deliberately unwarmed (beforeEach resets it); app state
@@ -374,7 +374,7 @@ describe('portfolio persistence contracts', () => {
 
   it('drops malformed persisted history without discarding the portfolio', () => {
     localStorage.setItem('fireOS_v2', JSON.stringify({
-      profile: { name: 'Ada', age: 35, annualExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
+      profile: { name: 'Ada', age: 35, monthlyExpenses: 80000, fiTarget: 24000000, monthlyIncome: 150000 },
       marketHistory: { nifty: { points: 'nope' } },
     }));
 
@@ -493,7 +493,7 @@ describe('portfolio persistence contracts', () => {
     // market data, so a scope switch does not re-hydrate it.
     initializeHistoryCache({ nifty: makeHistorySeries(5) });
     localStorage.setItem('fireOS_v2:user:user-1', JSON.stringify({
-      profile: { name: 'User', age: 30, annualExpenses: 1, fiTarget: 2, monthlyIncome: 3 },
+      profile: { name: 'User', age: 30, monthlyExpenses: 1, fiTarget: 2, monthlyIncome: 3 },
       marketHistory: { nifty: makeHistorySeries(3) },
     }));
 

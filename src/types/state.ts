@@ -3,6 +3,7 @@
  * Defines the complete FireOSState interface and initialization logic
  */
 
+import { isRecord } from '../lib/record';
 import type { PortfolioProfile, Holdings, DematHoldings, AlphaTrackerDataCollection, SIPFunds, OtherHoldings, Liabilities, FundBucket, RecurringDeposits, GoldHoldings, GovSchemeHolding, RetirementAccount, RealtyHolding } from './portfolio';
 import type { CurrencyRateCacheMap, CurrencyRateData, HistoricalSeries, NiftyData, NAVCacheMap } from './api';
 import type { SyncMetadata, FirebaseUser } from './firebase';
@@ -418,7 +419,7 @@ const statusSchema = z.enum(['live', 'cache-fresh', 'stale', 'manual']);
 const legacyNiftyStatusSchema = z.enum(['live', 'cache-fresh', 'manual']);
 const profileSchema = z.strictObject({
   name: z.string(), dateOfBirth: z.string().optional(), age: finiteNumberSchema,
-  taxSlabRate: finiteNumberSchema.optional(), annualExpenses: finiteNumberSchema,
+  taxSlabRate: finiteNumberSchema.optional(), monthlyExpenses: finiteNumberSchema,
   fiTarget: finiteNumberSchema, monthlyIncome: finiteNumberSchema,
   notificationsEnabled: exactOptional(z.boolean()),
   assumptions: exactOptional(z.strictObject({
@@ -694,10 +695,6 @@ export function isValidHistoricalSeries(value: unknown): value is HistoricalSeri
   return isValid(historicalSeriesSchema, value);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function hasOnlyKeys(value: Record<string, unknown>, allowed: readonly string[]): boolean {
   return Object.keys(value).every((key) => allowed.includes(key));
 }
@@ -760,7 +757,7 @@ export function initializeState(): FireOSState {
       name: '',
       dateOfBirth: '',
       age: 0,
-      annualExpenses: 0,
+      monthlyExpenses: 0,
       fiTarget: 0,
       monthlyIncome: 0,
       taxSlabRate: 30,

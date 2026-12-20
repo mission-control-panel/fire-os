@@ -1,7 +1,7 @@
 /** Profile route (React port): portfolio profile, holdings, CAS import, data management. */
 import { useEffect, useRef, useState } from 'react';
 import { appState } from '../../lib/appState';
-import { formatCurrency } from '../../lib/formatters';
+import { formatCurrency, localISODate } from '../../lib/formatters';
 import { persistPortfolioState } from '../../lib/storage';
 import { createFeatureContext } from '../../core/feature-context';
 import { extractCASItems, parseCASItems, CasPasswordRequiredError, type CASParseResult } from '../../modules/profile/pdf-parser';
@@ -408,7 +408,7 @@ export function ProfileRoute() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fire-os-portfolio-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `fire-os-portfolio-${localISODate()}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     showToast('CSV exported', 3000, 'success');
@@ -466,7 +466,7 @@ export function ProfileRoute() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fire-os-ai-profile-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `fire-os-ai-profile-${localISODate()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     showToast('AI profile exported', 3000, 'success');
@@ -479,7 +479,7 @@ export function ProfileRoute() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `fire-os-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `fire-os-backup-${localISODate()}.json`;
     link.click();
     URL.revokeObjectURL(url);
     showToast('Backup downloaded', 3000, 'success');
@@ -588,11 +588,11 @@ export function ProfileRoute() {
               </div>
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor="date-of-birth">Date of Birth</FieldLabel>
-                <Input id="date-of-birth" type="date" value={state.profile.dateOfBirth || ''} max={new Date().toISOString().slice(0, 10)} onChange={(e) => handlePersonalChange('dateOfBirth', e.target.value)} />
+                <Input id="date-of-birth" type="date" value={state.profile.dateOfBirth || ''} max={localISODate()} onChange={(e) => handlePersonalChange('dateOfBirth', e.target.value)} />
               </div>
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor="expenses">Monthly Expenses (₹)</FieldLabel>
-                <Input id="expenses" type="number" placeholder="Monthly expenses" value={formatNumber(state.profile.annualExpenses)} onChange={(e) => handlePersonalChange('annualExpenses', parseFloat(e.target.value) || 0)} />
+                <Input id="expenses" type="number" placeholder="Monthly expenses" value={formatNumber(state.profile.monthlyExpenses)} onChange={(e) => handlePersonalChange('monthlyExpenses', parseFloat(e.target.value) || 0)} />
                 <p className="text-xs text-(--color-muted-foreground)">Your average monthly household spend. Annual figures in Plan, Dashboard and Calculators are this value × 12.</p>
               </div>
               <div className="flex flex-col gap-1">
@@ -606,6 +606,16 @@ export function ProfileRoute() {
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor="tax-slab-rate">Income Tax Slab (%)</FieldLabel>
                 <Input id="tax-slab-rate" type="number" min="0" max="100" step="0.1" value={formatNumber(state.profile.taxSlabRate ?? 30)} onChange={(e) => handlePersonalChange('taxSlabRate', parseFloat(e.target.value) || 0)} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <FieldLabel htmlFor="retirement-age">Retirement Age</FieldLabel>
+                <Input id="retirement-age" type="number" min="18" max="100" step="1" value={formatNumber(state.profile.retirementAge)} onChange={(e) => handlePersonalChange('retirementAge', parseInt(e.target.value, 10) || 0)} />
+                <p className="text-xs text-(--color-muted-foreground)">When you plan to retire. Defaults to age + 25 if not set.</p>
+              </div>
+              <div className="flex flex-col gap-1">
+                <FieldLabel htmlFor="life-expectancy">Life Expectancy</FieldLabel>
+                <Input id="life-expectancy" type="number" min="50" max="120" step="1" value={formatNumber(state.profile.lifeExpectancy)} onChange={(e) => handlePersonalChange('lifeExpectancy', parseInt(e.target.value, 10) || 0)} />
+                <p className="text-xs text-(--color-muted-foreground)">How long you expect to live. Defaults to 85 if not set.</p>
               </div>
               <div className="flex flex-col gap-1">
                 <FieldLabel htmlFor="assumption-return">Expected Return (% p.a.)</FieldLabel>

@@ -608,8 +608,8 @@ function updateCalculationUI() {
           (allocation) => `
         <div class="deploy-item highlight">
           <div class="deploy-info">
-            <span class="deploy-name">${allocation.label} Allocation</span>
-            <span class="deploy-desc">Prioritized towards the ${allocation.label} goal.</span>
+            <span class="deploy-name">${escapeHtml(allocation.label)} Allocation</span>
+            <span class="deploy-desc">Prioritized towards the ${escapeHtml(allocation.label)} goal.</span>
           </div>
           <span class="deploy-value">${formatRupeesAndLakhs(allocation.amount)}</span>
         </div>
@@ -622,8 +622,8 @@ function updateCalculationUI() {
           (allocation) => `
         <div class="deploy-item">
           <div class="deploy-info">
-            <span class="deploy-name">${allocation.label} - ${allocation.percent}%</span>
-            <span class="deploy-desc">Diversified allocation into your ${allocation.label} bucket.</span>
+            <span class="deploy-name">${escapeHtml(allocation.label)} - ${allocation.percent}%</span>
+            <span class="deploy-desc">Diversified allocation into your ${escapeHtml(allocation.label)} bucket.</span>
           </div>
           <span class="deploy-value">${formatRupeesAndLakhs(allocation.amount)}</span>
         </div>

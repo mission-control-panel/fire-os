@@ -8,7 +8,7 @@ import {
   transactionDedupKey,
   type LedgerTransactionType,
 } from '../../../lib/transaction-ledger';
-import { formatCurrency } from '../../../lib/formatters';
+import { formatCurrency, localISODate } from '../../../lib/formatters';
 import { createPortfolioRepository } from '../../../core/persistence/portfolio-repository';
 import { usePortfolioSaved } from '../../providers';
 import { Button, Card, CardTitle, Input, Table, TableBody, TableCaption, TableCell, TableHead, TableHeaderCell, TableNumericCell, TableRow } from '../../ui';
@@ -35,7 +35,7 @@ export function PortfolioWorkspace() {
   const [account, setAccount] = useState('Primary account');
   const [instrument, setInstrument] = useState('');
   const [type, setType] = useState<LedgerTransactionType>('purchase');
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(() => localISODate());
   const [amount, setAmount] = useState('');
   const [quantity, setQuantity] = useState('');
   const [note, setNote] = useState('');

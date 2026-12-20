@@ -11,7 +11,7 @@ describe('financial health assessment', () => {
 
   it('flags a short accessible runway without treating restricted assets as cash', () => {
     const state = initializeState();
-    state.profile.annualExpenses = 10_000;
+    state.profile.monthlyExpenses = 10_000;
     state.otherHoldings = { cash: { name: 'Bank cash', amount: 20_000, annualReturn: 0 } };
     state.epf = { epf: { amount: 1_000_000, currency: 'INR' } };
     const assessment = assessHealth(state);
@@ -22,7 +22,7 @@ describe('financial health assessment', () => {
   it('does not call savings rate healthy when expenses are missing', () => {
     const state = initializeState();
     state.profile.monthlyIncome = 100_000;
-    state.profile.annualExpenses = 0;
+    state.profile.monthlyExpenses = 0;
     const assessment = assessHealth(state);
     expect(assessment.dimensions.savingsRate).toBe('yellow');
     expect(assessment.details).toContain('Add essential monthly expenses to calculate savings rate.');

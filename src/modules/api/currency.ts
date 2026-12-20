@@ -104,7 +104,7 @@ export async function convertCurrency(
       status: 'live',
     });
     const converted = amount * rate;
-    console.log('[Currency API] Conversion result', { amount, source, desired, converted });
+    logger.log('[Currency API] Conversion result', { amount, source, desired, converted });
     return converted;
   } catch (error) {
     logger.warn(`Currency conversion failed: ${error instanceof Error ? error.message : 'unknown error'}`);

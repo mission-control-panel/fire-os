@@ -9,7 +9,7 @@ describe('profile completeness', () => {
 
     state.profile.name = 'Investor';
     state.profile.dateOfBirth = '1990-01-01';
-    state.profile.annualExpenses = 100000;
+    state.profile.monthlyExpenses = 100000;
     state.profile.fiTarget = 10000000;
     state.profile.monthlyIncome = 200000;
     state.sip.sip1 = { name: 'Fund', units: 10, startDate: '2026-01-01', monthlyAmount: 10000 };

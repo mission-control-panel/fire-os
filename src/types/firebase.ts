@@ -3,6 +3,7 @@
  * Covers user accounts and synchronization metadata
  */
 
+import { isRecord } from '../lib/record';
 import type { CurrencyRateCacheMap, CurrencyRateData, NiftyData } from './api';
 import { isPersistedPortfolioData } from './state';
 import type { FireOSState } from './state';
@@ -121,10 +122,6 @@ export interface PortfolioEnvelope {
     normalizedArrays: boolean;
     backupVersion: string;
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isIsoTimestamp(value: unknown): value is string {
