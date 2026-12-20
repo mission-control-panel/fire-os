@@ -969,7 +969,7 @@ export function ProfileRoute() {
               <CardBody>
                 <p className="text-sm text-(--color-muted-foreground) mb-4">Optional INR liabilities. Used to calculate net worth.</p>
                 {liabilityKeys.length === 0 ? (
-                  <EmptyState reason="No liabilities yet." benefit="Add loans, credit card dues or other liabilities to calculate net worth accurately." />
+                  <EmptyState reason="Nothing recorded yet" benefit="Add loans, credit card dues or other liabilities to calculate net worth accurately." />
                 ) : (
                   <div className="overflow-x-auto">
                     <Table>
