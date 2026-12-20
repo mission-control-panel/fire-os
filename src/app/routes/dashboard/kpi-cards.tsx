@@ -1,4 +1,4 @@
-import { Card, Table, TableBody, TableCell, TableRow } from '../../ui';
+import { Card, MetricRow } from '../../ui';
 import { formatCurrency, formatPercentage, localISODate } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
 import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
@@ -37,7 +37,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
     },
     {
       label: 'SIP P&L',
-      value: sip.totalPL === null ? 'Unknown' : formatCurrency(sip.totalPL, 0),
+      value: sip.totalPL === null ? 'Not yet priced' : formatCurrency(sip.totalPL, 0),
       detail: sip.valuation.hasUnknownValues
         ? `${sip.valuation.coveragePercent!.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
         : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`,
@@ -45,7 +45,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
     },
     {
       label: 'SIP XIRR',
-      value: sip.totalXIRR === null ? 'Unavailable' : formatPercentage(sip.totalXIRR, 1),
+      value: sip.totalXIRR === null ? 'Not yet priced' : formatPercentage(sip.totalXIRR, 1),
       detail: sip.totalXIRRProvenance === 'actual-ledger'
         ? 'Actual ledger flows'
         : sip.totalXIRRProvenance === 'estimated-sip'
@@ -67,7 +67,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
     },
     {
       label: 'Market Drawdown',
-      value: nifty.drawdownPercent === null ? 'Unavailable' : `${nifty.drawdownPercent.toFixed(0)}%`,
+      value: nifty.drawdownPercent === null ? 'Not yet priced' : `${nifty.drawdownPercent.toFixed(0)}%`,
       detail: 'From 52-week high',
       tone: 'neutral' as const,
     },
@@ -75,21 +75,16 @@ export function KpiRow({ state }: { state: FireOSState }) {
 
   return (
     <Card className="p-0">
-      <Table>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.label} className="group">
-              <TableCell className="px-5 py-3 text-[11px] font-semibold tracking-[0.12em] text-(--color-muted-foreground) uppercase">
-                {row.label}
-              </TableCell>
-              <TableCell className="px-5 py-3 text-[18px] font-bold tracking-tight tabular-nums">
-                <span className={TONE_CLASS[row.tone]}>{row.value}</span>
-              </TableCell>
-              <TableCell className="px-5 py-3 text-xs text-(--color-muted-foreground)">{row.detail}</TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {rows.map((row) => (
+          <MetricRow
+            key={row.label}
+            label={row.label}
+            value={<span className={TONE_CLASS[row.tone]}>{row.value}</span>}
+            context={row.detail}
+          />
+        ))}
+      </div>
     </Card>
   );
 }
@@ -121,7 +116,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
       ? 'Already retired'
       : projection.status === 'unreachable'
         ? 'Shortfall under assumptions'
-        : 'Unavailable';
+        : 'Not yet projected';
   const detail = projection.requiredCorpusAtRetirement !== null
     ? `Eligible ${formatCurrency(projection.corpus.netFireEligibleCorpus, 0)} • Required ${formatCurrency(projection.requiredCorpusAtRetirement, 0)}`
     : netWorth.valuation.hasUnknownValues

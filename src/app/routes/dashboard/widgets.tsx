@@ -98,12 +98,12 @@ export function AnalyticsSummary({ state }: { state: FireOSState }) {
   const curr = currencyExposure(holdings);
   const sect = sectorExposure(holdings);
   const er = expenseRatio(holdings);
-  const exposureText = (a: typeof curr) => (a.status === 'unavailable' ? 'Unavailable' : a.rows.map((r) => `${r.label} ${r.percentage.toFixed(1)}%`).join(' • ') || 'No sourced values');
+  const exposureText = (a: typeof curr) => (a.status === 'unavailable' ? 'Not yet priced' : a.rows.map((r) => `${r.label} ${r.percentage.toFixed(1)}%`).join(' • ') || 'No sourced values');
   return (
     <Card className="flex flex-col gap-2">
       <CardTitle>Portfolio Analytics</CardTitle>
-      <StatRow label="Diversification score" value={score === null ? 'Unavailable' : `${score}/100`} />
-      <StatRow label="Top holding" value={conc.topHoldingId ? `${conc.topHoldingId} (${conc.topHoldingPercentage?.toFixed(1)}%)` : 'Unavailable'} />
+      <StatRow label="Diversification score" value={score === null ? 'Not yet priced' : `${score}/100`} />
+      <StatRow label="Top holding" value={conc.topHoldingId ? `${conc.topHoldingId} (${conc.topHoldingPercentage?.toFixed(1)}%)` : 'Not yet priced'} />
       <StatRow label="Currency" value={exposureText(curr)} />
       <StatRow label="Sector" value={exposureText(sect)} />
       <StatRow label="Weighted expense ratio" value={er.weightedExpenseRatio === null ? 'Insufficient data' : `${er.weightedExpenseRatio.toFixed(2)}%`} />

@@ -21,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Button, Card, CardTitle } from '../../ui';
+import { Button, Card, CardTitle, EmptyState } from '../../ui';
 import { formatCurrency } from '../../../lib/formatters';
 import {
   CHART_RANGES,
@@ -117,14 +117,6 @@ function ChartCard({ title, children }: { title: string; children: ReactNode }) 
       <CardTitle>{title}</CardTitle>
       {children}
     </Card>
-  );
-}
-
-function EmptyState({ children }: { children: ReactNode }) {
-  return (
-    <p className="grid flex-1 place-items-center rounded-lg border border-dashed border-(--color-border) bg-(--color-surface-raised) px-4 py-8 text-center text-sm text-(--color-muted-foreground)">
-      {children}
-    </p>
   );
 }
 
@@ -323,7 +315,7 @@ export function BenchmarkCard({ history }: { history: HistoricalSeries | null })
   if (raw.points.length === 0) {
     return (
       <ChartCard title={title}>
-        <EmptyState>Market history unavailable — current dashboard values are unaffected.</EmptyState>
+        <EmptyState>Market history isn't available yet — your dashboard values are still calculated from your saved portfolio.</EmptyState>
       </ChartCard>
     );
   }

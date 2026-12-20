@@ -11,6 +11,9 @@ import { cn } from './cn';
  * A caption is required for accessibility. It is not visually hidden by default
  * because every current consumer is a holdings or transaction table where the
  * heading is genuinely useful.
+ *
+ * Mobile: tables become lists per docs/UI-UX.md §4.9 — consumers wrap each row
+ * in a card-like item below the `lg` breakpoint.
  */
 
 export function Table({ className, ...rest }: React.HTMLAttributes<HTMLTableElement>) {

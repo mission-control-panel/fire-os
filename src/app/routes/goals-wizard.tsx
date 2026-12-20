@@ -4,12 +4,12 @@ import { appState } from '../../lib/appState';
 import { formatCurrency } from '../../lib/formatters';
 import { persistPortfolioState } from '../../lib/storage';
 import {
+  Alert,
   Button,
   Card,
-  CardBody,
-  CardHeader,
-  CardTitle,
   Dialog,
+  EmptyState,
+  Progress,
   Table,
   TableBody,
   TableCaption,
@@ -114,32 +114,20 @@ export function GoalsRoute() {
       </div>
 
       {goals.length === 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No goals yet</CardTitle>
-          </CardHeader>
-          <CardBody>
-            <p className="text-sm text-(--color-muted-foreground)">
-              A goal pairs a rupee target with a date, so FIRE OS can tell you whether your
-              current savings rate gets you there. Start with Financial Independence if you are
-              unsure.
-            </p>
-          </CardBody>
-          <div className="mt-4 flex gap-2">
-            <Button onClick={() => setCreating(true)}>Add your first goal</Button>
-          </div>
-        </Card>
+        <EmptyState reason="No goals yet." benefit="A goal pairs a rupee target with a date, so FIRE OS can tell you whether your current savings rate gets you there.">
+          <Button onClick={() => setCreating(true)}>Add your first goal</Button>
+        </EmptyState>
       ) : (
         <>
           {allocation.duplicateAssetIds.length > 0 ? (
-            <p role="status" className="rounded-md border border-(--color-border) bg-(--color-muted) p-3 text-sm text-(--color-foreground)">
+            <Alert type="info" title="Asset overlap">
               {allocation.duplicateAssetIds.length} linked asset{allocation.duplicateAssetIds.length === 1 ? '' : 's'} overlap between goals; priority order assigns each asset once.
-            </p>
+            </Alert>
           ) : null}
           {allocation.invalidAssetIds.length > 0 ? (
-            <p role="status" className="rounded-md border border-(--color-border) bg-(--color-muted) p-3 text-sm text-(--color-foreground)">
+            <Alert type="warning" title="Assets excluded">
               Some linked assets exceed the safe planning range and were excluded until their values are reviewed.
-            </p>
+            </Alert>
           ) : null}
           <Card className="p-0">
           {/* Table already scrolls horizontally; the min-width stops the name
@@ -188,19 +176,7 @@ export function GoalsRoute() {
 
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <div
-                          role="progressbar"
-                          aria-label={`${goal.name} funding progress`}
-                          aria-valuenow={Math.round(progress)}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                          className="h-2 flex-1 overflow-hidden rounded-full bg-(--color-muted)"
-                        >
-                          <div
-                            className="h-full rounded-full bg-(--color-accent) transition-[width] duration-300 motion-reduce:transition-none"
-                            style={{ width: `${progress}%` }}
-                          />
-                        </div>
+                        <Progress value={progress} label={goal.name} />
                         <span className="w-10 shrink-0 text-right text-xs tabular-nums text-(--color-muted-foreground)">
                           {Math.round(progress)}%
                         </span>
@@ -220,7 +196,7 @@ export function GoalsRoute() {
                       )}
                     </TableNumericCell>
                     <TableNumericCell className="whitespace-nowrap">
-                      {months === null ? '—' : months <= 0 ? 'Due now' : `${months} mo`}
+                      {months === null ? 'No target date' : months <= 0 ? 'Due now' : `${months} mo`}
                     </TableNumericCell>
 
                     <TableCell className="text-right">
