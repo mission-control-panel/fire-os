@@ -114,7 +114,7 @@ export function GoalsRoute() {
       </div>
 
       {goals.length === 0 ? (
-        <EmptyState reason="No goals yet." benefit="A goal pairs a rupee target with a date, so FIRE OS can tell you whether your current savings rate gets you there.">
+        <EmptyState reason="No goals yet" benefit="A goal pairs a rupee target with a date, so FIRE OS can tell you whether your current savings rate gets you there.">
           <Button onClick={() => setCreating(true)}>Add your first goal</Button>
         </EmptyState>
       ) : (
@@ -176,7 +176,7 @@ export function GoalsRoute() {
 
                     <TableCell>
                       <div className="flex items-center gap-2">
-                        <Progress value={progress} label={goal.name} />
+                        <Progress value={progress} label={`${goal.name} funding progress`} />
                         <span className="w-10 shrink-0 text-right text-xs tabular-nums text-(--color-muted-foreground)">
                           {Math.round(progress)}%
                         </span>
