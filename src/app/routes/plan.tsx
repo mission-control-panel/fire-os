@@ -157,7 +157,7 @@ export function PlanRoute() {
       <Card className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <CardTitle>Reminders</CardTitle>
-          <Select value={filter} onValueChange={setFilter}>
+          <Select value={filter} onValueChange={setFilter} aria-label="Filter reminders">
             <SelectItem key="all" value="all">All</SelectItem>
             <SelectItem key="overdue" value="overdue">Overdue</SelectItem>
             <SelectItem key="due-soon" value="due-soon">Next 30 days</SelectItem>

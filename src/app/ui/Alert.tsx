@@ -45,13 +45,29 @@ export interface AlertProps {
   description?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** ARIA role. Defaults to "alert" for errors, "status" otherwise. */
+  role?: 'alert' | 'status';
 }
 
-export function Alert({ id, type = 'info', title, description, children, className }: AlertProps) {
+export function Alert({
+  id,
+  type = 'info',
+  title,
+  description,
+  children,
+  className,
+  role: roleProp,
+}: AlertProps) {
   const { border, icon, text } = TYPE_STYLES[type];
+  const role = roleProp ?? (type === 'error' ? 'alert' : 'status');
+  const titleId = id ? `${id}-title` : undefined;
+  const descId = id ? `${id}-desc` : undefined;
   return (
     <div
       id={id}
+      role={role}
+      aria-labelledby={titleId}
+      aria-describedby={descId}
       className={cn(
         'flex items-start gap-3 rounded-md border border-(--color-border) bg-(--color-surface) p-3.5',
         border,
@@ -61,10 +77,10 @@ export function Alert({ id, type = 'info', title, description, children, classNa
       <span aria-hidden className="mt-0.5 shrink-0 h-4 w-4">{icon}</span>
       <div className="flex flex-col gap-0.5">
         {title ? (
-          <p className={cn('text-sm font-medium', text)}>{title}</p>
+          <p id={titleId} className={cn('text-sm font-medium', text)}>{title}</p>
         ) : null}
         {description ? (
-          <p className="text-sm text-(--color-muted-foreground)">{description}</p>
+          <p id={descId} className={cn('text-sm text-(--color-muted-foreground)')}>{description}</p>
         ) : null}
       </div>
       {children ? <div className="mt-2">{children}</div> : null}

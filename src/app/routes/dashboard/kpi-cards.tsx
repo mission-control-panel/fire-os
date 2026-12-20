@@ -136,7 +136,7 @@ export function RetirementReadinessCard({ state }: { state: FireOSState }) {
 export function SafetyReadinessCard({ state }: { state: FireOSState }) {
   const report = portfolioSafetyReport(state);
   const runway = report.liquidity.runwayMonths === null
-    ? 'Unavailable'
+    ? 'No runway data'
     : `${Math.floor(report.liquidity.runwayMonths)} months`;
   const crash = report.crash.status === 'available'
     ? `Crash fund ${formatCurrency(report.crash.crashFund ?? 0, 0)}`
