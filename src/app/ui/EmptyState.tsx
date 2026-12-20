@@ -29,6 +29,10 @@ export function EmptyState({
   className,
 }: EmptyStateProps) {
   const reason = reasonProp ?? children;
+  // When a reason is explicitly provided, children is treated as the action
+  // button (e.g. goals-wizard). Otherwise children is the reason text itself
+  // (e.g. charts.tsx).
+  const actionElement = reasonProp ? (action ?? children) : undefined;
   return (
     <div
       className={cn(
@@ -41,7 +45,7 @@ export function EmptyState({
         <p className="text-sm text-(--color-muted-foreground)">{benefit}</p>
       ) : null}
       <div className="flex flex-col sm:flex-row gap-2 justify-center">
-        {action ? <span>{action}</span> : null}
+        {actionElement ? <span>{actionElement}</span> : null}
         {secondary ? <span>{secondary}</span> : null}
       </div>
     </div>
