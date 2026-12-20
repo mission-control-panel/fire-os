@@ -25,6 +25,7 @@ export function Progress({ value, label, detail, className }: ProgressProps) {
       </div>
       <div
         role="progressbar"
+        aria-label={label}
         aria-valuenow={clamped}
         aria-valuemin={0}
         aria-valuemax={100}

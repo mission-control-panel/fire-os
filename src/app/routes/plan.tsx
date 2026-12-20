@@ -157,16 +157,20 @@ export function PlanRoute() {
       <Card className="flex flex-col gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <CardTitle>Reminders</CardTitle>
-          <Select value={filter} onValueChange={setFilter} aria-label="Filter reminders">
-            <SelectItem key="all" value="all">All</SelectItem>
-            <SelectItem key="overdue" value="overdue">Overdue</SelectItem>
-            <SelectItem key="due-soon" value="due-soon">Next 30 days</SelectItem>
-            <SelectItem key="upcoming" value="upcoming">Next 90 days</SelectItem>
-            <SelectItem key="insurance" value="insurance">Insurance</SelectItem>
-            <SelectItem key="loan" value="loan">Loans</SelectItem>
-            <SelectItem key="fd" value="fd">FD/RD</SelectItem>
-            <SelectItem key="tasks" value="tasks">My tasks</SelectItem>
-          </Select>
+          <div className="flex items-center gap-2">
+            <Select value={filter} onValueChange={setFilter} aria-label="Filter reminders">
+              <SelectItem key="all" value="all">All</SelectItem>
+              <SelectItem key="overdue" value="overdue">Overdue</SelectItem>
+              <SelectItem key="due-soon" value="due-soon">Next 30 days</SelectItem>
+              <SelectItem key="upcoming" value="upcoming">Next 90 days</SelectItem>
+              <SelectItem key="insurance" value="insurance">Insurance</SelectItem>
+              <SelectItem key="loan" value="loan">Loans</SelectItem>
+              <SelectItem key="fd" value="fd">FD/RD</SelectItem>
+            </Select>
+            <Button size="sm" variant={filter === 'tasks' ? 'primary' : 'secondary'} onClick={() => setFilter('tasks')}>
+              My tasks
+            </Button>
+          </div>
         </div>
         {reminders.length === 0 ? (
           <EmptyState reason="Nothing due." benefit="Reminders appear here when a task or goal has a due date." />

@@ -36,7 +36,7 @@ export function EmptyState({
         className,
       )}
     >
-      <p className="text-sm font-medium text-(--color-foreground)">{reason}</p>
+      <h2 className="text-sm font-medium text-(--color-foreground)">{reason}</h2>
       {benefit ? (
         <p className="text-sm text-(--color-muted-foreground)">{benefit}</p>
       ) : null}
