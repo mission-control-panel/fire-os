@@ -45,7 +45,7 @@ export function Select({
           'border border-(--color-border) bg-(--color-surface) px-3 py-2 text-sm',
           'text-(--color-foreground) transition-[border-color,box-shadow] duration-150 motion-reduce:transition-none hover:border-(--color-muted-foreground)',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
-          'disabled:pointer-events-none disabled:opacity-50',
+          'disabled:pointer-events-none disabled:opacity-40',
           className,
         )}
       >

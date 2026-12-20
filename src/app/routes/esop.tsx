@@ -7,7 +7,7 @@ import { createFeatureContext } from '../../core/feature-context';
 import { planEmployeeEquity, equityInstrumentLabels } from '../../modules/esop/equity-planning';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { usePortfolioSaved } from '../providers';
-import { Button, Card, CardTitle, Input } from '../ui';
+import { Button, Card, CardTitle, EmptyState, Input, ListItem, ListItemLead, ListItemMeta, ListItemValue, MetricRow, Progress, StatusBadge } from '../ui';
 import type { EsopValuation } from '../../modules/api/esop';
 import type { EquityGrant } from '../../types/state';
 
@@ -121,36 +121,54 @@ export function EsopRoute() {
     rerender();
   };
 
+  const grossCovered = grossInr > 0 ? Math.min(100, Math.round((netRealized / grossInr) * 100)) : 0;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight font-bold tracking-tight">ESOP Valuation &amp; Liquidation Planner</h1>
+          <h1 className="text-[28px] leading-tight font-bold tracking-tight text-(--color-foreground)">ESOP Valuation &amp; Liquidation Planner</h1>
           <p className="mt-1 text-sm text-(--color-muted-foreground)">Manage, track, and plan employee stock holdings</p>
         </div>
         <Button variant="secondary" onClick={() => void fetchLive()} disabled={loading}>{loading ? 'Refreshing…' : 'Refresh Live Data'}</Button>
       </div>
 
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricRow label="Gross value" value={formatLakhs(grossInr)} context="INR" />
+        <MetricRow label="Net realized" value={formatCurrency(netRealized, 0)} context="After taxes" />
+        <MetricRow label="Taxes" value={formatCurrency(perquisiteTax + ltcgTax, 0)} context="Perquisite + LTCG" />
+        <MetricRow label="Of net worth" value={`${percent.toFixed(0)}%`} context="ESOP share of total net worth" />
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-2">
           <CardTitle>Live Valuation</CardTitle>
-          <p className="text-3xl font-bold tabular-nums">{formatLakhs(grossInr)} <span className="text-sm font-medium text-(--color-muted-foreground)">INR</span></p>
+          <StatusBadge variant={loading ? 'neutral' : 'info'}>
+            {loading ? 'Refreshing…' : 'Live data'}
+          </StatusBadge>
           <p className="text-sm text-(--color-muted-foreground)">Holdings: {state.esopDetails.holdings?.length || 0} positions · {state.esopDetails.shares ?? 0} shares · {percent.toFixed(0)}% of net worth</p>
-          <p className="text-sm text-(--color-muted-foreground)">1 {currency} = {rate === null ? 'Unavailable' : formatCurrency(rate, 2)}</p>
+          <p className="text-sm text-(--color-muted-foreground)">1 {currency} = {rate === null ? 'Not yet priced' : formatCurrency(rate, 2)}</p>
         </Card>
         <Card className="flex flex-col gap-3">
           <CardTitle>Trigger Monitor</CardTitle>
           {(state.liquidationRules ?? []).map((rule) => (
-            <label key={rule.id} className="flex cursor-pointer items-center justify-between gap-3 text-sm">
-              <span>{rule.label}{rule.note ? <span className="block text-xs text-(--color-muted-foreground)">{rule.note}</span> : null}</span>
-              <input
-                type="checkbox"
-                checked={rule.active}
-                onChange={(event) => { rule.active = event.target.checked; persistPortfolioState(state, { sync: false }); rerender(); }}
-              />
-            </label>
+            <ListItem key={rule.id}>
+              <ListItemLead>
+                <span>{rule.label}</span>
+                {rule.note && <ListItemMeta>{rule.note}</ListItemMeta>}
+              </ListItemLead>
+              <ListItemValue>
+                <input
+                  type="checkbox"
+                  checked={rule.active}
+                  onChange={(event) => { rule.active = event.target.checked; persistPortfolioState(state, { sync: false }); rerender(); }}
+                />
+              </ListItemValue>
+            </ListItem>
           ))}
-          {(state.liquidationRules ?? []).length === 0 ? <p className="text-sm text-(--color-muted-foreground)">No liquidation rules configured.</p> : null}
+          {(state.liquidationRules ?? []).length === 0 ? (
+            <EmptyState reason="No liquidation rules configured." benefit="Add rules to automate sell decisions at price targets." />
+          ) : null}
         </Card>
       </div>
 
@@ -168,6 +186,7 @@ export function EsopRoute() {
           <div><p className="text-xs text-(--color-muted-foreground)">LTCG Tax (12.5%)</p><p className="font-bold tabular-nums">{formatCurrency(ltcgTax, 0)}</p></div>
           <div><p className="text-xs text-(--color-muted-foreground)">Net Realized Value</p><p className="font-bold tabular-nums">{formatCurrency(netRealized, 0)}</p></div>
         </div>
+        <Progress value={grossCovered} label="Net realized vs gross" detail={`${100 - grossCovered}% lost to taxes`} />
         {goalAllocations.map((a) => (
           <p key={a.label} className="text-sm"><span className="text-(--color-muted-foreground)">{a.label} goal:</span> <strong className="tabular-nums">{formatCurrency(a.amount, 0)}</strong></p>
         ))}
@@ -181,31 +200,53 @@ export function EsopRoute() {
       <Card className="flex flex-col gap-3">
         <CardTitle>Employee equity lifecycle</CardTitle>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-sm">
-          <p><span className="block text-xs text-(--color-muted-foreground)">Available value</span><strong className="tabular-nums">{equityPlan.availableValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.availableValueInr, 0)}</strong></p>
-          <p><span className="block text-xs text-(--color-muted-foreground)">Restricted / unvested</span><strong className="tabular-nums">{equityPlan.restrictedValueInr === null ? 'Unavailable' : formatCurrency(equityPlan.restrictedValueInr, 0)}</strong></p>
-          <p><span className="block text-xs text-(--color-muted-foreground)">Detailed-grant concentration</span><strong>{equityPlan.concentrationPercent === null ? 'Unavailable' : `${equityPlan.concentrationPercent.toFixed(1)}%`}</strong></p>
-          <p><span className="block text-xs text-(--color-muted-foreground)">Detailed-grant goal scenario</span><strong className="tabular-nums">{equityPlan.liquidationToGoalsInr === null ? 'Unavailable' : formatCurrency(equityPlan.liquidationToGoalsInr, 0)}</strong></p>
+          <div>
+            <p className="text-xs text-(--color-muted-foreground)">Available value</p>
+            <p className="font-bold tabular-nums">{equityPlan.availableValueInr === null ? 'Not yet priced' : formatCurrency(equityPlan.availableValueInr, 0)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-(--color-muted-foreground)">Restricted / unvested</p>
+            <p className="font-bold tabular-nums">{equityPlan.restrictedValueInr === null ? 'Not yet priced' : formatCurrency(equityPlan.restrictedValueInr, 0)}</p>
+          </div>
+          <div>
+            <p className="text-xs text-(--color-muted-foreground)">Detailed-grant concentration</p>
+            <p className="font-bold">{equityPlan.concentrationPercent === null ? 'Not yet priced' : `${equityPlan.concentrationPercent.toFixed(1)}%`}</p>
+          </div>
+          <div>
+            <p className="text-xs text-(--color-muted-foreground)">Detailed-grant goal scenario</p>
+            <p className="font-bold tabular-nums">{equityPlan.liquidationToGoalsInr === null ? 'Not yet priced' : formatCurrency(equityPlan.liquidationToGoalsInr, 0)}</p>
+          </div>
         </div>
         {equityPlan.grants.length > 0 ? (
-          <ul className="flex flex-col gap-2 text-sm">
+          <div className="flex flex-col gap-0">
             {equityPlan.grants.map((summary) => (
-              <li key={summary.grant.id} className="flex items-baseline justify-between gap-3">
-                <span><strong>{summary.grant.symbol || 'Unnamed'}</strong> <span className="text-(--color-muted-foreground)">{equityInstrumentLabels[summary.grant.kind]} · {summary.lifecycle}</span></span>
-                <span>{summary.valuationStatus === 'current' && summary.valueInr !== null ? formatCurrency(summary.valueInr, 0) : 'Unavailable'}</span>
-              </li>
+              <ListItem key={summary.grant.id}>
+                <ListItemLead>
+                  <span className="font-medium text-(--color-foreground)">{summary.grant.symbol || 'Unnamed'}</span>
+                  <ListItemMeta>{equityInstrumentLabels[summary.grant.kind]} · {summary.lifecycle}</ListItemMeta>
+                </ListItemLead>
+                <ListItemValue>
+                  <span className="tabular-nums">{summary.valuationStatus === 'current' && summary.valueInr !== null ? formatCurrency(summary.valueInr, 0) : 'Not yet priced'}</span>
+                </ListItemValue>
+              </ListItem>
             ))}
-          </ul>
+          </div>
         ) : legacyRows.length > 0 ? (
-          <ul className="flex flex-col gap-2 text-sm">
+          <div className="flex flex-col gap-0">
             {legacyRows.map((row) => (
-              <li key={row.symbol} className="flex items-baseline justify-between gap-3">
-                <span><strong>{row.symbol || 'Unnamed'}</strong> <span className="text-(--color-muted-foreground)">Legacy holding (from Profile) · {row.quantity} shares · {row.currency}</span></span>
-                <span>{row.valueInr !== null ? formatCurrency(row.valueInr, 0) : 'Unavailable'}</span>
-              </li>
+              <ListItem key={row.symbol}>
+                <ListItemLead>
+                  <span className="font-medium text-(--color-foreground)">{row.symbol || 'Unnamed'}</span>
+                  <ListItemMeta>Legacy holding (from Profile) · {row.quantity} shares · {row.currency}</ListItemMeta>
+                </ListItemLead>
+                <ListItemValue>
+                  <span className="tabular-nums">{row.valueInr !== null ? formatCurrency(row.valueInr, 0) : 'Not yet priced'}</span>
+                </ListItemValue>
+              </ListItem>
             ))}
-          </ul>
+          </div>
         ) : (
-          <p className="text-sm text-(--color-muted-foreground)">No detailed grants recorded yet.</p>
+          <EmptyState reason="No detailed grants recorded yet." benefit="Add grants below to track vesting, exercise, and liquidation." />
         )}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <Input id="equity-kind" label="Type" type="text" defaultValue="esop" />

@@ -42,7 +42,7 @@ export function CardBody({ className, ...rest }: HTMLAttributes<HTMLDivElement>)
 
 export function CardFooter({ className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { children?: ReactNode }) {
   return (
-    <div className={cn('mt-4 flex items-center gap-2', className)} {...rest}>
+    <div className={cn('mt-4 flex items-center gap-2 justify-between', className)} {...rest}>
       {children}
     </div>
   );

@@ -45,7 +45,7 @@ export function TabsTrigger({ className, ...rest }: RadixTabs.TabsTriggerProps) 
         'min-h-9 cursor-pointer border-b-2 border-transparent px-3 py-1.5 text-sm font-medium text-(--color-muted-foreground) transition-colors duration-150 motion-reduce:transition-none',
         'hover:text-(--color-foreground)',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
-        'data-[state=active]:border-(--color-primary) data-[state=active]:font-semibold data-[state=active]:text-(--color-foreground)',
+        'data-[state=active]:border-(--color-accent) data-[state=active]:font-semibold data-[state=active]:text-(--color-foreground)',
         className,
       )}
       {...rest}

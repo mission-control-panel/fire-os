@@ -157,9 +157,10 @@ export function Toaster() {
         <ToastCard key={`closing-${item.id}`} item={item} open={false} onDismiss={dismissToast} />
       ))}
       <RadixToast.Viewport
+        // Toasts appear at the bottom, above the navigation bar, for 4 seconds.
         // Matches the legacy #toast-container position and stacking (z-index
         // 1500) so the handoff between the two renderers is seamless.
-        className="pointer-events-none fixed right-4 bottom-4 z-[1500] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-3"
+        className="pointer-events-none fixed bottom-[calc(100vh-var(--radix-popover-anchor-height,0px))] left-1/2 -translate-x-1/2 z-[1500] flex w-full max-w-sm flex-col gap-3 pb-4 sm:pb-6"
       />
     </RadixToast.Provider>
   );

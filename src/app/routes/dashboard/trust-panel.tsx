@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '../../ui';
+import { Alert, Button } from '../../ui';
 import { useStore } from '../../hooks/use-store';
 import {
   activeScopeStore,
@@ -57,17 +57,9 @@ export function CrashAlertBanner() {
   const alert = useStore(crashAlertStore);
   if (!alert) return null;
   return (
-    <div
-      role="alert"
-      className="rounded-lg border border-(--color-destructive) bg-(--color-surface) p-4"
-    >
-      <p className="font-semibold text-(--color-destructive)">
-        {`Nifty crashed ${alert.crashPercentage}%`}
-      </p>
-      <p className="text-sm text-(--color-foreground)">
-        {`Deploy ${formatCurrency(alert.deployAmount || 0, 0)} (Crash Protocol)`}
-      </p>
-    </div>
+    <Alert type="error" title={`Nifty crashed ${alert.crashPercentage}%`}>
+      Deploy {formatCurrency(alert.deployAmount || 0, 0)} (Crash Protocol)
+    </Alert>
   );
 }
 
@@ -123,16 +115,21 @@ function TrustSummary({
             className: 'border-(--color-accent) bg-(--color-surface-raised)',
           };
 
+  const variant = summary.className.includes('border-(--color-destructive)')
+    ? 'error'
+    : summary.className.includes('border-(--color-warning)')
+      ? 'warning'
+      : summary.className.includes('border-(--color-accent)')
+        ? 'info'
+        : 'neutral';
+
   return (
-    <div
+    <Alert
       id="data-trust-summary"
-      role="status"
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-md border p-3 ${summary.className}`}
+      type={variant}
+      title={summary.title}
+      description={summary.detail}
     >
-      <div>
-        <p className="font-semibold text-(--color-foreground)">{summary.title}</p>
-        <p className="text-sm text-(--color-muted-foreground)">{summary.detail}</p>
-      </div>
       {completeness < 100 ? (
         <Link
           id="data-trust-profile-link"
@@ -142,7 +139,7 @@ function TrustSummary({
           Open Profile
         </Link>
       ) : null}
-    </div>
+    </Alert>
   );
 }
 

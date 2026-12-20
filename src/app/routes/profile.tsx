@@ -20,13 +20,18 @@ import { fetchLatestIndiaInflation, type IndiaInflation } from '../../modules/ap
 import { escapeHtml } from '@/lib/sanitize';
 import { usePortfolioSaved } from '../providers';
 import {
+  Alert,
   Button,
   Card,
   CardHeader,
   CardTitle,
   CardBody,
+  EmptyState,
   Input,
   FieldLabel,
+  Progress,
+  Select,
+  SelectItem,
   Table,
   TableBody,
   TableCaption,
@@ -40,8 +45,6 @@ import {
   TabsTrigger,
   TabsContent,
   Dialog,
-  Select,
-  SelectItem,
 } from '../ui';
 import { showToast } from '../../modules/ui/Toast';
 import { Download, Upload, ArrowClockwise, Trash, Cloud, ArrowLeft, Plus, Database, FileXls, FilePdf } from '@phosphor-icons/react';
@@ -551,14 +554,14 @@ export function ProfileRoute() {
     <div className="profile-container">
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
         <div>
-          <h1 className="text-[28px] leading-tight font-bold tracking-tight">Portfolio Profile</h1>
+          <h1 className="text-[28px] leading-tight font-bold tracking-tight text-(--color-foreground)">Portfolio Profile</h1>
           <p className="mt-1 text-sm text-(--color-muted-foreground)">Manage your portfolio profile, holdings, and data.</p>
         </div>
       </div>
 
       {/* MF Central refresh button - always visible outside tabs */}
-      <a id="mf-central-refresh-btn" href={MF_CENTRAL_URL} target="_blank" rel="noopener noreferrer" className="btn-primary w-full mb-4 justify-center">
-        <ArrowClockwise className="h-4 w-4 mr-2" /> Refresh via MF Central
+      <a id="mf-central-refresh-btn" href={MF_CENTRAL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-(--color-border) bg-transparent px-4 py-2 text-sm font-medium text-(--color-foreground) transition-colors duration-150 motion-reduce:transition-none hover:border-(--color-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)">
+        <ArrowClockwise className="h-4 w-4" /> Refresh via MF Central
       </a>
 
       {/* MF Central guidance - always visible outside tabs */}
@@ -653,6 +656,15 @@ export function ProfileRoute() {
               <p className="text-xs text-(--color-muted-foreground) col-span-full">Shows while FIRE OS is open in this browser. Email/push delivery is not available.</p>
             </CardBody>
           </Card>
+
+          <Card className="mt-4">
+            <CardHeader>
+              <CardTitle>Profile Completeness</CardTitle>
+            </CardHeader>
+            <CardBody className="flex flex-col gap-3">
+              <Progress value={completeness} label="Profile completeness" detail={`${completeness}% of your profile is complete. Fill in the fields above to improve planning accuracy.`} />
+            </CardBody>
+          </Card>
         </TabsContent>
 
         <TabsContent value="holdings">
@@ -664,7 +676,7 @@ export function ProfileRoute() {
               </CardHeader>
               <CardBody>
                 {Object.keys(state.demat).length === 0 ? (
-                  <p className="text-sm text-(--color-muted-foreground)">No demat holdings yet.</p>
+                  <EmptyState reason="No demat holdings yet." benefit="Add stocks and ETFs to track them in net worth." />
                 ) : (
                   <Table>
                     <TableCaption>Demat holdings with current value</TableCaption>
@@ -681,10 +693,10 @@ export function ProfileRoute() {
                     <TableBody>
                       {Object.entries(state.demat).map(([key, holding]) => (
                         <TableRow key={key}>
-                          <TableCell>{holding.isin || '—'}</TableCell>
-                          <TableCell>{holding.name || '—'}</TableCell>
+                          <TableCell>{holding.isin || 'Not specified'}</TableCell>
+                          <TableCell>{holding.name || 'Not specified'}</TableCell>
                           <TableNumericCell>{holding.quantity?.toLocaleString('en-IN') || '0'}</TableNumericCell>
-                          <TableNumericCell>{holding.currentValue ? formatCurrency(holding.currentValue / holding.quantity, 0) : '—'}</TableNumericCell>
+                          <TableNumericCell>{holding.currentValue ? formatCurrency(holding.currentValue / holding.quantity, 0) : 'Not yet priced'}</TableNumericCell>
                           <TableNumericCell>{formatCurrency(holding.currentValue || 0, 0)}</TableNumericCell>
                           <TableCell className="text-right">
                             <Button size="sm" variant="danger" onClick={() => { delete state.demat[key]; debouncedSave(); }}>Remove</Button>
@@ -705,7 +717,7 @@ export function ProfileRoute() {
               </CardHeader>
               <CardBody>
                 {sipKeys.length === 0 ? (
-                  <p className="text-sm text-(--color-muted-foreground)">No SIPs configured. Click Add SIP to start.</p>
+                  <EmptyState reason="No SIPs configured." benefit="Click Add SIP to start tracking your mutual fund investments." />
                 ) : (
                   <div className="overflow-x-auto">
                     <Table>
@@ -803,7 +815,7 @@ export function ProfileRoute() {
                               {isEditing ? (
                                 <Input value={holding.name || ''} onChange={(e) => handleOtherHoldingChange(key, 'name', e.target.value)} className="w-full" />
                               ) : (
-                                <span>{holding.name || '—'}</span>
+                                <span>{holding.name || 'Not specified'}</span>
                               )}
                             </TableCell>
                             <TableNumericCell>
@@ -846,7 +858,7 @@ export function ProfileRoute() {
                     <Button variant="secondary" size="sm" onClick={addDepositGold}><Plus className="h-4 w-4 mr-1" /> Add Entry</Button>
                   </div>
                   {rdEntries.length === 0 ? (
-                    <p className="text-sm text-(--color-muted-foreground)">No entries yet.</p>
+                    <EmptyState reason="No entries yet." benefit="Add deposits, gold, gov schemes, retirement accounts or real estate." />
                   ) : (
                     <div className="overflow-x-auto">
                       <Table>
@@ -908,7 +920,7 @@ export function ProfileRoute() {
                     <Button variant="secondary" size="sm" onClick={addBudget}><Plus className="h-4 w-4 mr-1" /> Add Category</Button>
                   </div>
                   {budgetEntries.length === 0 ? (
-                    <p className="text-sm text-(--color-muted-foreground)">No budget categories yet.</p>
+                    <EmptyState reason="No budget categories yet." benefit="Add monthly budget limits by category." />
                   ) : (
                     <div className="overflow-x-auto">
                       <Table>
@@ -957,7 +969,7 @@ export function ProfileRoute() {
               <CardBody>
                 <p className="text-sm text-(--color-muted-foreground) mb-4">Optional INR liabilities. Used to calculate net worth.</p>
                 {liabilityKeys.length === 0 ? (
-                  <p className="text-sm text-(--color-muted-foreground)">No liabilities yet.</p>
+                  <EmptyState reason="Nothing recorded yet" benefit="Add loans, credit card dues or other liabilities to calculate net worth accurately." />
                 ) : (
                   <div className="overflow-x-auto">
                     <Table>
@@ -984,7 +996,7 @@ export function ProfileRoute() {
                                 {isEditing ? (
                                   <Input id={`liability-name-${idx}`} value={liability.name || ''} onChange={(e) => handleLiabilityChange(key, 'name', e.target.value)} className="w-full" />
                                 ) : (
-                                  <span>{liability.name || '—'}</span>
+                                  <span>{liability.name || 'Not specified'}</span>
                                 )}
                               </TableCell>
                               <TableNumericCell>
@@ -1019,7 +1031,7 @@ export function ProfileRoute() {
                                 {isEditing ? (
                                   <Input type="date" value={liability.startDate || ''} onChange={(e) => handleLiabilityChange(key, 'startDate', e.target.value)} className="w-36" />
                                 ) : (
-                                  <span>{liability.startDate || '—'}</span>
+                                  <span>{liability.startDate || 'Not specified'}</span>
                                 )}
                               </TableCell>
                               <TableCell className="text-right">
@@ -1090,7 +1102,7 @@ export function ProfileRoute() {
               </div>
 
               {backupReminder && (
-                <p className="text-sm text-(--color-warning)">{backupReminder}</p>
+                <Alert type="warning" description={backupReminder} />
               )}
 
               <p className="text-sm text-(--color-muted-foreground) pt-2 border-t border-(--color-border)">

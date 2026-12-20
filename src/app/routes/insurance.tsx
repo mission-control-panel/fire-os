@@ -6,7 +6,7 @@ import { persistPortfolioState } from '../../lib/storage';
 import { assessInsuranceNeeds, goalShortfallForInsurance, policyLifecycle, safeInsuranceSum } from '../../modules/insurance/insurance-planning';
 import { portfolioSafetyReport } from '../../modules/financial-safety/safety-engine';
 import { usePortfolioSaved } from '../providers';
-import { Button, Card, CardTitle, Input } from '../ui';
+import { Button, Card, CardTitle, EmptyState, Input, ListItem, ListItemLead, ListItemMeta, ListItemValue, MetricRow, Progress, StatusBadge } from '../ui';
 import type { InsurancePolicy } from '../../types/state';
 
 export function InsuranceRoute() {
@@ -57,21 +57,34 @@ export function InsuranceRoute() {
     save();
   };
 
-  const display = (value: number | null) => (value === null ? 'Unavailable' : <span className="tabular-nums">{formatCurrency(value, 0)}</span>);
+
+
+  const termCover = state.insurance.termLife.currentCover || 0;
+  const healthCover = state.insurance.health.currentCover || 0;
+  const termGap = needs.termGap ?? 0;
+  const healthGap = needs.healthGap ?? 0;
+  const termCovered = needs.requiredTermCover && needs.requiredTermCover > 0 ? Math.min(100, Math.round((termCover / needs.requiredTermCover) * 100)) : 0;
+  const healthCovered = needs.requiredHealthCover > 0 ? Math.min(100, Math.round((healthCover / needs.requiredHealthCover) * 100)) : 0;
 
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight">Insurance Gap Analyzer</h1>
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight text-(--color-foreground)">Insurance Gap Analyzer</h1>
         <p className="mt-1 text-sm text-(--color-muted-foreground)">Planning guidance from your household assumptions — not a universal coverage recommendation.</p>
       </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricRow label="Term cover" value={formatCurrency(termCover, 0)} context={termGap > 0 ? `₹${formatCurrency(termGap, 0)} gap` : 'Adequate'} />
+        <MetricRow label="Health cover" value={formatCurrency(healthCover, 0)} context={healthGap > 0 ? `₹${formatCurrency(healthGap, 0)} gap` : 'Adequate'} />
+        <MetricRow label="Term gap" value={formatCurrency(termGap, 0)} context={termGap === 0 ? 'Fully covered' : 'Below target'} />
+        <MetricRow label="Health gap" value={formatCurrency(healthGap, 0)} context={healthGap === 0 ? 'Fully covered' : 'Below target'} />
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="flex flex-col gap-3">
           <CardTitle>Term Life Insurance</CardTitle>
-          <p className="text-sm">
-            <strong>{needs.status === 'insufficient-data' ? 'Needs more data' : needs.termGap === 0 ? 'Adequate Cover' : 'Underinsured'}</strong>
-            <span className="block text-(--color-muted-foreground)">Planning need: {display(needs.requiredTermCover)} · Gap: {display(needs.termGap)}</span>
-          </p>
+          <StatusBadge variant={termGap === 0 ? 'positive' : 'warning'}>{termGap === 0 ? 'Adequate Cover' : 'Underinsured'}</StatusBadge>
+          <Progress value={termCovered} label="Coverage vs target" detail={termGap === 0 ? 'Fully covered' : `₹${formatCurrency(termGap, 0)} below target`} />
           <Input id="term-cover" label="Current Cover Amount (₹)" type="number" defaultValue={state.insurance.termLife.currentCover || ''} onBlur={(e) => { state.insurance.termLife.currentCover = parseFloat(e.target.value) || 0; save(); }} />
           <Input id="term-premium" label="Annual Premium (₹)" type="number" defaultValue={state.insurance.termLife.annualPremium || ''} onBlur={(e) => { state.insurance.termLife.annualPremium = parseFloat(e.target.value) || 0; save(); }} />
           <Input id="term-expiry" label="Expiry date" type="date" defaultValue={state.insurance.termLife.expiryDate || ''} onBlur={(e) => { state.insurance.termLife.expiryDate = e.target.value; save(); }} />
@@ -79,10 +92,8 @@ export function InsuranceRoute() {
         </Card>
         <Card className="flex flex-col gap-3">
           <CardTitle>Health Insurance</CardTitle>
-          <p className="text-sm">
-            <strong>{needs.healthGap === 0 ? 'Adequate Cover' : 'Underinsured'}</strong>
-            <span className="block text-(--color-muted-foreground)">Planning need: {display(needs.requiredHealthCover)} · Gap: {display(needs.healthGap)}</span>
-          </p>
+          <StatusBadge variant={healthGap === 0 ? 'positive' : 'warning'}>{healthGap === 0 ? 'Adequate Cover' : 'Underinsured'}</StatusBadge>
+          <Progress value={healthCovered} label="Coverage vs target" detail={healthGap === 0 ? 'Fully covered' : `₹${formatCurrency(healthGap, 0)} below target`} />
           <Input id="health-cover" label="Current Cover Amount (₹)" type="number" defaultValue={state.insurance.health.currentCover || ''} onBlur={(e) => { state.insurance.health.currentCover = parseFloat(e.target.value) || 0; save(); }} />
           <Input id="health-premium" label="Annual Premium (₹)" type="number" defaultValue={state.insurance.health.annualPremium || ''} onBlur={(e) => { state.insurance.health.annualPremium = parseFloat(e.target.value) || 0; save(); }} />
           <Input id="health-family" label="Family Size" type="number" defaultValue={state.insurance.health.familySize || ''} onBlur={(e) => { state.insurance.health.familySize = parseFloat(e.target.value) || 1; save(); }} />
@@ -93,20 +104,26 @@ export function InsuranceRoute() {
       <Card className="flex flex-col gap-3">
         <CardTitle>Policy lifecycle</CardTitle>
         {(state.insurance.policies ?? []).length === 0 ? (
-          <p className="text-sm text-(--color-muted-foreground)">No separate policy records yet. The summary fields above remain compatible with existing data.</p>
+          <EmptyState reason="No separate policy records yet." benefit="Add term, health, or other policies below." />
         ) : (
-          <ul className="flex flex-col gap-2 text-sm">
+          <div className="flex flex-col gap-0">
             {(state.insurance.policies ?? []).map((policy) => {
               const lifecycle = policyLifecycle(policy);
               const label = lifecycle.status === 'expiring-soon' ? `Renew within ${lifecycle.daysRemaining} days` : lifecycle.status.replace('-', ' ');
               return (
-                <li key={policy.id} className="flex items-center justify-between gap-3">
-                  <span><strong>{policy.kind}</strong> · {policy.provider || 'Provider not recorded'} · {label}</span>
-                  <Button size="sm" variant="danger" onClick={() => { state.insurance.policies = (state.insurance.policies ?? []).filter((p) => p.id !== policy.id); save(); }}>Remove</Button>
-                </li>
+                <ListItem key={policy.id}>
+                  <ListItemLead>
+                    <span className="font-medium text-(--color-foreground)">{policy.kind}</span>
+                    <ListItemMeta>{policy.provider || 'Provider not recorded'}</ListItemMeta>
+                    <ListItemMeta>{label}</ListItemMeta>
+                  </ListItemLead>
+                  <ListItemValue>
+                    <Button size="sm" variant="danger" onClick={() => { state.insurance.policies = (state.insurance.policies ?? []).filter((p) => p.id !== policy.id); save(); }}>Remove</Button>
+                  </ListItemValue>
+                </ListItem>
               );
             })}
-          </ul>
+          </div>
         )}
         <div className="grid gap-3 sm:grid-cols-2">
           <Input id="policy-kind" label="Policy type" type="text" defaultValue="term" />

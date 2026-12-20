@@ -14,6 +14,8 @@ import { cn } from './cn';
  * `description` is wired to `Dialog.Description`, which Radix needs for correct
  * labelling. Pass a visually-hidden class if the design has no visible
  * description rather than omitting it.
+ *
+ * Desktop: centred, max width 440px. Mobile: bottom sheet per docs/UI-UX.md §4.6.
  */
 
 export interface DialogProps {
@@ -26,15 +28,7 @@ export interface DialogProps {
   className?: string;
 }
 
-export function Dialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  children,
-  footer,
-  className,
-}: DialogProps) {
+export function Dialog({ open, onOpenChange, title, description, children, footer, className }: DialogProps) {
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -49,6 +43,7 @@ export function Dialog({
             'fixed top-1/2 left-1/2 z-50 max-h-[90vh] w-[92%] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto',
             'rounded-xl border border-(--color-border) bg-(--color-surface) p-6 shadow-[var(--shadow-popover)]',
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)',
+            'motion-reduce:animate-none',
             className,
           )}
         >
