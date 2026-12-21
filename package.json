@@ -68,7 +68,7 @@
     "firebase": "^13.5.0",
     "jose": "^6.2.12",
     "nanostores": "^1.5.4",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router-dom": "^7.18.7",
