@@ -47,24 +47,32 @@ function nextDematKey(
 }
 
 /**
- * Plan a CAS import: merge the statement holdings into the existing SIP and
- * demat maps, preserving user-editable fields.
+ * Plan a CAS import: merge the statement holdings into the existing SIP,
+ * mutual-fund (mf), and demat maps, preserving user-editable fields.
  *
- * Returns the merged maps and lists of added, updated, and untouched fund names
- * for SIPs, plus the merged demat map.
+ * A SOA holding that already exists in `mf` or `sip` is updated in place in
+ * the map it already lives in (`mf` preferred) rather than being duplicated
+ * into the other map — this keeps the two fund maps from double-counting the
+ * same fund in `totalNetWorth`.
+ *
+ * Returns the merged maps and lists of added, updated, and untouched fund
+ * names, plus the merged demat map.
  */
 export function planCasImport(
   current: {
     sip: Record<string, SIPFund>;
+    mf: Record<string, SIPFund>;
     demat: Record<string, DematHolding>;
   },
   result: CASParseResult,
 ) {
   const currentSip = current.sip;
+  const currentMf = current.mf;
   const currentDemat = current.demat;
 
   // Work on copies.
   const sip: Record<string, SIPFund> = { ...currentSip };
+  const mf: Record<string, SIPFund> = { ...currentMf };
   const demat: Record<string, DematHolding> = { ...currentDemat };
 
   const added: string[] = [];
@@ -74,28 +82,47 @@ export function planCasImport(
   // Track which SIP keys were touched/matched during processing.
   const matchedSipKeys = new Set<string>();
 
-  // Index existing SIPs by (schemeCode, name) for fast lookup.
-  const sipByCode = new Map<string, string>();
+  // Index existing SIPs and MFs by (schemeCode, name) for fast lookup.
   const sipByName = new Map<string, string>();
   for (const [key, fund] of Object.entries(currentSip)) {
-    if (fund.schemeCode) {
-      sipByCode.set(fund.schemeCode, key);
-    }
     sipByName.set(normalizeName(fund.name), key);
+  }
+  const mfByName = new Map<string, string>();
+  for (const [key, fund] of Object.entries(currentMf)) {
+    mfByName.set(normalizeName(fund.name), key);
   }
 
   // Process each SOA holding from the CAS statement.
   for (const h of result.holdings.filter((x) => x.type === 'soa')) {
-    let matchedKey: string | undefined;
-
-    // Match by normalized name.
-    matchedKey = sipByName.get(normalizeName(h.schemeName));
-
+    const nextUnits = h.balanceUnits;
     const startDate = h.navDate ? h.navDate.substring(0, 7) : localISOMonth();
+
+    // Prefer a match in the mf bucket: update it in place and keep it there,
+    // so the fund is not duplicated into the sip map.
+    const mfKey = mfByName.get(normalizeName(h.schemeName));
+    if (mfKey) {
+      const existing = mf[mfKey];
+      const unchanged = existing.units === nextUnits;
+      // Preserve user-editable fields, update units; fill schemeCode when blank.
+      mf[mfKey] = {
+        ...existing,
+        units: nextUnits,
+        ...(!existing.schemeCode && h.schemeCode ? { schemeCode: h.schemeCode } : {}),
+      };
+      if (unchanged) {
+        untouched.push(existing.name);
+      } else {
+        updated.push(existing.name);
+      }
+      continue;
+    }
+
+    // Fall back to the sip bucket. Match by normalized name.
+    let matchedKey: string | undefined;
+    matchedKey = sipByName.get(normalizeName(h.schemeName));
 
     if (matchedKey) {
       const existing = sip[matchedKey];
-      const nextUnits = h.balanceUnits;
       const unchanged = existing.units === nextUnits;
       // Preserve user-editable fields, update units; fill schemeCode from CAS when blank.
       sip[matchedKey] = {
@@ -113,7 +140,7 @@ export function planCasImport(
       const newKey = nextSipKey(sip);
       sip[newKey] = {
         name: h.schemeName,
-        units: h.balanceUnits,
+        units: nextUnits,
         startDate,
         monthlyAmount: 0,
         ...(h.schemeCode ? { schemeCode: h.schemeCode } : {}),
@@ -171,6 +198,7 @@ export function planCasImport(
   // Return the normalized merged payload.
   return {
     sip,
+    mf,
     demat,
     added,
     updated,

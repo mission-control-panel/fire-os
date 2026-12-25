@@ -1533,7 +1533,7 @@ async function handlePDFImport(event: Event) {
     // Plan the merge before mutating anything so the preview can show exactly
     // what will change. Existing SIPs keep their monthlyAmount / startDate /
     // costBasis; demat ISINs are preserved.
-    const plan = planCasImport({ sip: D.sip, demat: D.demat }, result);
+    const plan = planCasImport({ sip: D.sip, mf: D.mf, demat: D.demat }, result);
 
     const modal = document.getElementById('pdf-confirmation');
     const preview = document.getElementById('pdf-preview');
@@ -1600,7 +1600,7 @@ async function confirmPDFImport() {
     added: plan.added.length, updated: plan.updated.length, untouched: plan.untouched.length,
   });
   const candidate: Parameters<typeof applyPortfolioCsvImport>[0] = {
-    sip: plan.sip, demat: plan.demat,
+    sip: plan.sip, mf: plan.mf, demat: plan.demat,
     casImports: appendCasImport(D.casImports ?? [], record),
   };
   if (meta?.ledgerTransactions?.length) {

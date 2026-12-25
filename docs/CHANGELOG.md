@@ -50,10 +50,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `initializeAppCheck` in `src/lib/firebase.ts`.
 - **S11 MCP config review**: `docs/reports/S11-mcp-config-review.md` — `.codex/config.toml` has
   no secrets; Cloudflare, GitHub, Trello servers relevant; keep tracked.
-- **B3 MF/SIP double-count verified**: `docs/reports/B3-mf-sip-double-count.md` — confirmed
-  latent double-count in `totalNetWorth` when both `mf` and `sip` maps hold the
-  same fund; CAS import indexes `sip` only; fix requires owner approval (finance
-  math change).
+- **B3 MF/SIP double-count fixed**: `planCasImport` now indexes `mf` by normalized
+  name alongside `sip`; a SOA holding that already lives in `mf` is updated in place
+  in the `mf` bucket and is not duplicated into `sip`, preventing silent double-counting
+  in `totalNetWorth` and downstream KPIs. Documented in `docs/reports/B3-mf-sip-double-count.md`.
 - **B6 date regression test**: `src/lib/formatters.test.ts` — 00:30 local date
   boundary, UTC-divergence check (east-of-UTC zones), padding; 631/631 pass.
 - **R1/R2 cleanup**: `dist/` (build output, gitignored) and `.reference/myFinance/`
