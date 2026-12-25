@@ -19,6 +19,7 @@ import type { HistoricalSeries } from '../../../types/api';
 import type { FireOSState } from '../../../types/state';
 import { BenchmarkCard, CompositionCard, FiGoalCard, NetWorthTrendCard } from './charts';
 import { KpiRow, RetirementReadinessCard, SafetyReadinessCard } from './kpi-cards';
+import { FireNarrativeWidget } from './fire-narrative-widget';
 import { CrashAlertBanner, DataTrustPanel } from './trust-panel';
 import {
   AnalyticsSummary,
@@ -72,6 +73,7 @@ export function Dashboard({
         <RetirementReadinessCard state={state} />
         <SafetyReadinessCard state={state} />
       </div>
+      <FireNarrativeWidget state={state} />
       <CashflowSummary state={state} />
       <BudgetSummary state={state} />
       <AnalyticsSummary state={state} />

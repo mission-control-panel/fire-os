@@ -39,12 +39,10 @@ import { initAPIModule } from './modules/api';
 // Import Nifty monitoring
 import { monitorNiftyLevel } from './modules/api/nifty-monitor';
 
-// Static imports for tab modules and other deferred modules to prevent dynamic import warnings
+// Static imports for remaining tab modules to prevent dynamic import warnings
 import { fetchSIPNAVs, updateCrashAlert } from './modules/dashboard';
-import { initCalculatorsModule, renderCalculators } from './modules/calculators';
-// Insurance/Plan/ESOP modules migrated to React routes; their legacy
-// implementations are no longer mounted (see registry entries below).
-import { initAssistantModule, renderAssistant } from './modules/assistant';
+// All legacy tab modules are now React-migrated; only sub-module exports still
+// needed by session setup remain here.
 import { executeMonthlyWithdrawal } from './modules/calculators/swp-scheduler';
 import { fetchNAV } from './modules/api';
 
@@ -100,7 +98,6 @@ const sessionController = new AuthSessionController({
   monitorNiftyLevel,
   updateCrashAlert,
 });
-const initializedFeatures = new Set<string>();
 
 // Profile migrated to React route (src/app/routes/profile.tsx)
 featureRegistry.register({
@@ -120,14 +117,9 @@ featureRegistry.register({
 featureRegistry.register({
   id: 'calculators',
   label: 'Planning Tools',
-  mount(container, context) {
-    if (!initializedFeatures.has('calculators')) {
-      initCalculatorsModule(container.id, context);
-      initializedFeatures.add('calculators');
-      return;
-    }
-    renderCalculators(container, context);
-  },
+  // Migrated: React owns the route content; registry entry keeps the id resolving
+  // for e2e tests that assert on `#calculators` container.
+  mount() {},
 });
 featureRegistry.register({
   id: 'insurance',
@@ -150,14 +142,9 @@ featureRegistry.register({
 featureRegistry.register({
   id: 'assistant',
   label: 'Assistant',
-  mount(container, context) {
-    if (!initializedFeatures.has('assistant')) {
-      return initAssistantModule(container, context).then(() => {
-        initializedFeatures.add('assistant');
-      });
-    }
-    renderAssistant(context);
-  },
+  // Migrated: React owns the route content; registry entry keeps the id resolving
+  // for e2e tests that assert on `#assistant` container.
+  mount() {},
 });
 
 function resetLiveAppState(): void {
@@ -247,14 +234,9 @@ function renderApp() {
 
     <div id="auth-screen"></div>
 
-    <!-- React owns migrated routes such as Dashboard, Profile, Goals. The remaining
-         legacy modules still need stable containers while the migration bridge
-         activates them inside the React shell. Keep migrated ids out of this
-         collection so React and the legacy DOM never duplicate an id. -->
-    <div id="legacy-tabs" class="tabs-container">
-      <div id="calculators" class="tab"></div>
-      <div id="assistant" class="tab"></div>
-    </div>
+    <!-- All routes are now React-migrated; RouteShell owns every container id.
+         No legacy tab divs remain in this collection. -->
+    <div id="legacy-tabs" class="tabs-container"></div>
   `;
 
 // Initialize and render auth screen

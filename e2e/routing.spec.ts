@@ -18,25 +18,13 @@ test('every route resolves on a cold load and keeps its container id and active 
   await expect(page.locator('#dashboard')).toBeVisible();
 });
 
-test('a migrated route leaves no active legacy container underneath it', async ({ page }) => {
-  // `goals` is rendered by React, so it is not in the feature registry. Navigating
-  // to it must still deactivate the legacy tab that was showing, otherwise the
-  // Assistant container renders below the Goals wizard.
-  await page.goto('/assistant');
-  await expect(page.locator('#legacy-tabs .tab.active')).toHaveCount(1);
-
-  await page.goto('/goals');
-  await expect(page.locator('#goals')).toBeVisible();
-  await expect(page.locator('#legacy-tabs .tab.active')).toHaveCount(0);
-});
-
-test('marks routes not yet migrated without claiming their container id', async ({ page }) => {
-  await page.goto('/calculators');
-  // The legacy compat bridge still owns #calculators and its `active` class; React must
-  // not render a second element with the same id.
-  await expect(page.locator('[data-route="calculators"]')).toHaveAttribute(
-    'data-migration-state',
-    'placeholder',
-  );
-  await expect(page.locator('#calculators')).toHaveCount(1);
+test('no legacy tab containers remain active after navigating to any migrated route', async ({
+  page,
+}) => {
+  // All routes are now React-migrated; the legacy tab div is empty.
+  // Navigating between any routes should never leave an active legacy `.tab` behind.
+  for (const section of SECTIONS) {
+    await page.goto(`/${section}`);
+    await expect(page.locator('#legacy-tabs .tab.active')).toHaveCount(0);
+  }
 });
