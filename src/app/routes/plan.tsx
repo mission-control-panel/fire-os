@@ -9,8 +9,10 @@ import { filterReminders, generateReminders, type ReminderKind } from '../../mod
 import { planGoal } from '../../modules/plan/goal-planning';
 import { DEFAULT_FI_TARGET, resolveAssumptions } from '../../types/portfolio';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
+import { calculateFIAge } from '../../modules/calculators/scenario-modeler';
 import { usePortfolioSaved } from '../providers';
 import { Alert, Button, Card, CardTitle, EmptyState, FieldLabel, Input, ListItem, ListItemLead, ListItemMeta, ListItemValue, MetricRow, Progress, Select, SelectItem, StatusBadge, cn } from '../ui';
+import { AssumptionsNote } from '../components/assumptions-note';
 
 const FILTERS: Array<{ id: string; label: string; kind?: ReminderKind | 'overdue' | 'due-soon' | 'upcoming' }> = [
   { id: 'all', label: 'All' },
@@ -34,6 +36,26 @@ export function PlanRoute() {
   const { netWorth } = totalNetWorth(state);
   const fiTarget = state.profile.fiTarget || DEFAULT_FI_TARGET;
   const monthlySip = Object.values(state.sip).reduce((sum, f) => sum + (f.monthlyAmount || 0), 0);
+
+  // Sensitivity: how much later FI lands if the expected return drops 5 points.
+  // cagr is clamped so the probe never hits calculateFIAge's negative-rate guard;
+  // the main call above already proved the other inputs are valid.
+  let sensitivityYears: number | null | undefined;
+  if (assumptions.expectedReturn > 0.05) {
+    try {
+      const probe = calculateFIAge({
+        currentCorpus: netWorth,
+        monthlyAmount: monthlySip,
+        targetCorpus: fiTarget,
+        cagr: Math.max(0, assumptions.expectedReturn - 0.05),
+        currentAge: state.profile.age || 25,
+        annualStepUp: assumptions.sipStepUp,
+      });
+      sensitivityYears = probe.fiAge === null ? null : Math.round(probe.fiAge);
+    } catch {
+      sensitivityYears = null;
+    }
+  }
 
   const toggleAction = (id: string, completed: boolean) => {
     if (completed) delete state.completedActions[id];
@@ -209,8 +231,8 @@ export function PlanRoute() {
           } />
           <p className="text-xs text-(--color-muted-foreground)">
             Estimate: {Math.round(assumptions.expectedReturn * 100)}% return, SIP rising {Math.round(assumptions.sipStepUp * 100)}%/yr, from {formatCurrency(monthlySip, 0)}/mo.
-            {!state.profile.fiTarget ? ' Goal is the default ₹5.5Cr — set your own in Profile.' : ''}
           </p>
+          <AssumptionsNote profile={state.profile} showGoalDefault={state.profile.fiTarget === null} sensitivityYears={sensitivityYears} />
         </Card>
         {(state.goals ?? []).map((goal) => {
           const plan = planGoal(goal);
