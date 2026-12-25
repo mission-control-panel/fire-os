@@ -439,6 +439,14 @@ deep-chat {
   border-radius: 4px;
 }
 
+.diff-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  min-width: 4.5rem;
+}
+
 .diff-before {
   color: var(--status-bad-text);
   text-decoration: line-through;
