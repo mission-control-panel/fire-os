@@ -9,6 +9,7 @@ import { filterReminders, generateReminders, type ReminderKind } from '../../mod
 import { planGoal } from '../../modules/plan/goal-planning';
 import { DEFAULT_FI_TARGET, resolveAssumptions } from '../../types/portfolio';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
+import { calculateFIAge } from '../../modules/calculators/scenario-modeler';
 import { usePortfolioSaved } from '../providers';
 import { Alert, Button, Card, CardTitle, EmptyState, FieldLabel, Input, ListItem, ListItemLead, ListItemMeta, ListItemValue, MetricRow, Progress, Select, SelectItem, StatusBadge, cn } from '../ui';
 import { AssumptionsNote } from '../components/assumptions-note';
