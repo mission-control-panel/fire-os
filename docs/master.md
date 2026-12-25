@@ -145,12 +145,15 @@ already use the `goals`/`liquidationRules` shape pass through untouched. `mergeS
 sections, unions milestones and `goals`/`liquidationRules` by id, deduplicates
 history dates, and keeps metadata explicit.
 
-**Known double-count (latent)**: `mf` and `sip` are separate `SIPFund` maps and are
-both valued in KPIs (`totalNetWorth` in `src/modules/dashboard/kpis.ts` sums both
-maps independently). If the same underlying fund exists in both maps it will count
-twice. CAS import only indexes `sip` by normalized name, so pre-existing `mf`
-entries are not deduped. Documented in `docs/reports/B3-mf-sip-double-count.md`; fix requires
-owner approval (finance math change).
+**MF/SIP double-count fixed (B3)**: `mf` and `sip` are separate `SIPFund` maps and
+are both valued in KPIs (`totalNetWorth` in `src/modules/dashboard/kpis.ts` sums
+both maps independently). `planCasImport` now indexes `mf` by normalized name
+alongside `sip`; a SOA holding that already lives in `mf` is updated in place in
+the `mf` bucket and is not duplicated into `sip`, preventing silent
+double-counting in the FIRE number and downstream KPIs. The merge-save path
+(`pickPersisted` over `PERSISTED_STATE_KEYS`, which includes `mf`) ensures the
+merged `mf` map is written back on confirmation. Documented in
+`docs/reports/B3-mf-sip-double-count.md`.
 
 The optional `transactionLedger` section is a versioned, bounded append-only
 contract from `src/lib/transaction-ledger.ts`. It stores money as integer paise
@@ -495,14 +498,15 @@ Detailed CAS, parses detailed transaction rows best-effort (unparseable rows
 are reported, never guessed) -> reconciliation preview shows added/updated/
 untouched, funds absent from the statement (kept, never deleted), and a stale
 guard (a statement older than the last imported one cannot be confirmed) ->
-confirmation merges parsed rows into the existing SIP and demat collections
-and detailed transactions into the canonical ledger -> commit awaits
+confirmation merges parsed rows into the existing SIP, MF and demat
+collections; an SOA holding that already lives in `mf` is updated in place in the
+`mf` bucket (B3 dedupe) and is not duplicated into `sip` -> commit awaits
 `portfolio.save()` before in-memory state changes -> local persistence and
 optional cloud sync -> dashboard refresh loads NAVs -> KPI values are
-units × NAV. CAS import is a non-destructive merge, not a replacement: SIPs are
-matched by normalized name (statement units only, user-entered monthly amount,
-start date and cost basis preserved), new funds are added, and funds absent from
-the statement are left untouched. Each successful import appends a
+units × NAV. CAS import is a non-destructive merge, not a replacement: SIP and
+MF funds are matched by normalized name (statement units only, user-entered
+monthly amount, start date and cost basis preserved), new funds are added, and
+funds absent from the statement are left untouched. Each successful import appends a
 metadata-only `casImports` record (kind, as-on date, counts, file hash/size,
 parser version; bounded to 20, deduped by hash) shown on Profile and the
 dashboard data-trust panel. See

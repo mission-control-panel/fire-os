@@ -348,9 +348,10 @@ export function ProfileRoute() {
   const confirmPdfImport = async () => {
     if (!pdfPreview) return;
     try {
-      const plan = planCasImport({ sip: state.sip, demat: state.demat }, pdfPreview);
+      const plan = planCasImport({ sip: state.sip, mf: state.mf, demat: state.demat }, pdfPreview);
       // Apply the plan to state
       Object.assign(state.sip, plan.sip);
+      Object.assign(state.mf, plan.mf);
       Object.assign(state.demat, plan.demat);
       const added = plan.added.length;
       const updated = plan.updated.length;
