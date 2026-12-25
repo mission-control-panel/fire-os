@@ -98,7 +98,11 @@ export function parseDate(str: string): string {
   };
   const m = str.match(/(\d{2})-([A-Za-z]{3})-(\d{4})/);
   if (!m) return '';
-  return `${m[3]}-${MONTHS[m[2].toLowerCase()] ?? '00'}-${m[1]}`;
+  const month = MONTHS[m[2].toLowerCase()];
+  // Fail-closed: reject unrecognized month tokens rather than emitting
+  // a malformed YYYY-00-DD that passes naive format checks.
+  if (!month) return '';
+  return `${m[3]}-${month}-${m[1]}`;
 }
 
 function parsePct(str: string): number {
@@ -122,7 +126,11 @@ function groupByY(
 
 const FOLIO_RE = /^\d{5,}(-\d+)?$/;
 
-function parseTableSection(
+/**
+ * Pure scheme-code extraction from a table section (testable, browser-free).
+ * Exposed for unit tests; parseCASStructured drives it.
+ */
+export function parseTableSection(
   rows: { y: number; items: PDFTextItem[] }[],
   headerRowIdx: number,
   sectionType: 'soa' | 'demat',

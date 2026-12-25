@@ -3,7 +3,9 @@ import { planCasImport } from './cas-import';
 import type { SIPFund } from '../../types/portfolio';
 import type { DematHolding } from '../../types/portfolio';
 import type { CASParseResult, CASHolding } from './pdf-parser';
+import { parseTableSection } from './pdf-parser';
 import { initializeState } from '../../types/state';
+import type { PDFTextItem } from './pdf-parser';
 
 function makeState() {
   const state = initializeState();
@@ -181,5 +183,49 @@ describe('CAS import merge', () => {
     expect(merged[key].isin).toBe('INE002A01019');
     expect(merged[key].quantity).toBe(60);
     expect(merged[key].name).toBe('Infosys Limited');
+  });
+});
+
+function sectionWithHeader(schemeText: string): { y: number; items: PDFTextItem[] }[] {
+  // Header row, then a data row with a folio identifier and the scheme name
+  // (the folio must match FOLIO_RE so a holding row is produced).
+  const header: PDFTextItem = { str: 'Scheme Name', x: 10, y: 20, page: 1 };
+  const folio: PDFTextItem = { str: '123456789', x: 10, y: 10, page: 1 };
+  const nameItem: PDFTextItem = { str: schemeText, x: 100, y: 10, page: 1 };
+  return [
+    { y: 20, items: [header] },
+    { y: 10, items: [folio, nameItem] },
+  ];
+}
+
+describe('schemeCode extraction', () => {
+  it('extracts 5-digit schemeCode correctly', () => {
+    const rows = sectionWithHeader('Parag Parikh 12345');
+    const result = parseTableSection(rows, 0, 'soa', 300);
+    expect(result[0].schemeCode).toBe('12345');
+  });
+
+  it('returns empty string when no schemeCode present', () => {
+    const rows = sectionWithHeader('Parag Parikh');
+    const result = parseTableSection(rows, 0, 'soa', 300);
+    expect(result[0].schemeCode).toBe('');
+  });
+
+  it('captures first 6-digit number', () => {
+    const rows = sectionWithHeader('Scheme 123456 extra');
+    const result = parseTableSection(rows, 0, 'soa', 300);
+    expect(result[0].schemeCode).toBe('123456');
+  });
+
+  it('does not capture 4-digit numbers', () => {
+    const rows = sectionWithHeader('Scheme 1234');
+    const result = parseTableSection(rows, 0, 'soa', 300);
+    expect(result[0].schemeCode).toBe('');
+  });
+
+  it('handles multiple numbers, takes first', () => {
+    const rows = sectionWithHeader('12345 67890');
+    const result = parseTableSection(rows, 0, 'soa', 300);
+    expect(result[0].schemeCode).toBe('12345');
   });
 });

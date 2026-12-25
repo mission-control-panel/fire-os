@@ -173,9 +173,10 @@ export function projectDefaultRetirement(input: DefaultRetirementProjectionInput
   });
   // Partial coverage: keep the computed projection (priced subset only) and
   // flag incomplete data via uncertainty/reason instead of masking to unavailable.
-  return input.dataComplete
-    ? projection
-    : { ...projection, uncertainty: 'insufficient-data', reason: 'missing-market-data' };
+  // The flags only attach to computed projections; 'unavailable' results keep
+  // their own reason/uncertainty so an invalid input is never relabeled.
+  if (input.dataComplete || projection.status === 'unavailable') return projection;
+  return { ...projection, uncertainty: 'insufficient-data', reason: 'missing-market-data' };
 }
 
 function validInput(input: RetirementProjectionInput): boolean {

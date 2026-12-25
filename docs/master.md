@@ -268,7 +268,7 @@ Core formulas and their code locations:
 | Allocation drift | Current bucket percentage minus target (user-owned `fundBuckets.targetPercent`); recommend when absolute rounded drift >5 percentage points. Targets are user-configured per-bucket, default `0` (no recommendations when all targets 0). | `src/modules/calculators/portfolio-rebalancing.ts` |
 | FIRE-age scenario | Monthly compounding from annual CAGR, add SIP monthly, annual step-up default 10%; simulation caps at 1,000 months (~83 years) and returns `unreachable: true` with null age/months when the goal is not reached in that horizon | `src/modules/calculators/scenario-modeler.ts` |
 | Coast FIRE | Required today = target / `(1+return)^years`; coast age solves compound growth without contributions | `src/modules/calculators/scenario-modeler.ts` |
-| Retirement projection | Pure corpus summary and retirement simulation separates liquid/investable FIRE-eligible assets from restricted, earmarked, unvested and illiquid assets; subtracts liabilities from usable FIRE corpus, inflates expenses to retirement, treats pension as gross income taxed at the same effective rate as withdrawals, and reports projected, already-retired, unreachable or unavailable states | `src/modules/retirement/retirement-engine.ts`, `src/core/feature-ports.ts` |
+| Retirement projection | Pure corpus summary and retirement simulation separates liquid/investable FIRE-eligible assets from restricted, earmarked, unvested and illiquid assets; subtracts liabilities from usable FIRE corpus, inflates expenses to retirement, treats pension as gross income taxed at the same effective rate as withdrawals, and reports projected, already-retired, unreachable or unavailable states. Partial coverage: when some assets are priced, the projection is computed from the priced subset with `uncertainty: 'insufficient-data'` and `reason: 'missing-market-data'` retained as a flag; `status: 'unavailable'` results keep their own reason and are never relabeled. | `src/modules/retirement/retirement-engine.ts`, `src/core/feature-ports.ts` |
 | LTCG harvest | Uses exact dated transaction lots when available; otherwise labels the legacy SIP-age calculation as an estimate. The tax-lot engine records the financial year, versioned rule set, source URL, holding-period classification, realized gain/loss inputs and configurable annual allowance. | `src/modules/calculators/tax/tax-lot-engine.ts`, `src/modules/calculators/tax/ltcg-planner.ts` |
 | Emergency runway | Selected liquid assets / monthly expenses; UI floors to whole months | `src/modules/calculators/index.ts`, `src/lib/calculations.ts` |
 | SWP | Pure preview plans FIFO redemption across fresh-NAV fund units; explicit recording is idempotent, records the actual amount, and reduces units only after validation | `src/modules/calculators/swp-scheduler.ts` |
@@ -285,12 +285,19 @@ the priced/current subset and label coverage (`uncertainty: 'insufficient-data'`
 only the reconciled amount actually redeemed. Scheme codes flow from CAS rows
 (parser extracts the numeric token) and from MFAPI name search
 (`GET /api/market/schemes/search`, Profile datalist); funds with units but no
-code warn on save. React mounts only after the first auth session resolves
-(`AuthSessionController.whenReady()` via the bootstrap seam), so cold loads never
-flash the empty guest shell. The 80C EPF contribution persists in
-`taxCalendar.epfAnnualContribution` (legacy bare localStorage key migrates on
-read); the 80C input saves it after a 500ms debounce, flushing on blur.
-Default fund-bucket targets seed (40/20/15/10/15) when never customized.
+code warn on save.
+
+Auth hydration: `AuthSessionController.whenReady()` resolves after the first
+auth session handling completes (guest: after `startGuestSession`; user: after
+`loadAuthenticatedPortfolio` settles — success or caught failure). `bootstrapApp`
+awaits it before `mountReact`, so cold loads render a skeleton until ready.
+`sessionReadyStore` (nanostore boolean) lets React render a ready indicator.
+Guest-only mode resolves immediately without Firebase config.
+
+The 80C EPF contribution persists in `taxCalendar.epfAnnualContribution` (schema
+field + legacy `localStorage['epf_annual_contribution']` migrates on read); the
+80C input saves it after a 500ms debounce, flushing on blur. Default fund-bucket
+targets seed (40/20/15/10/15) when never customized.
 
 These are app calculation semantics, including simplifications and defaults;
 they do not imply external trade execution. SWP modifies simulated portfolio

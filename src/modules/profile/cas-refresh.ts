@@ -150,7 +150,11 @@ export function reconcileCas(
 ): CasReconciliation {
   const sorted = history.map((h) => h.asOnDate).filter(Boolean).sort();
   const lastAsOn = sorted[sorted.length - 1];
-  const stale = Boolean(lastAsOn && result.asOnDate && result.asOnDate < lastAsOn);
+  // Fail-closed: treat an unparseable/missing asOnDate as stale so an older
+  // statement cannot bypass the staleness gate and stamp opening balances
+  // with today's date.
+  const hasValidAsOnDate = Boolean(result.asOnDate && /^\d{4}-\d{2}-\d{2}$/.test(result.asOnDate));
+  const stale = Boolean(lastAsOn && hasValidAsOnDate && result.asOnDate < lastAsOn);
   const inStatement = new Set(result.holdings.filter((h) => h.type === 'soa').map((h) => h.schemeName.trim().toLowerCase()));
   const missingFromStatement = currentSipNames.filter((n) => !inStatement.has(n.trim().toLowerCase()));
   const diagnostics: string[] = [];
