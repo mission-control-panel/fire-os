@@ -9,10 +9,12 @@ compatibility_date = "2026-03-01"
 ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173,https://ais-dev-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app,https://ais-pre-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app"
 # Public Firebase project id; the Worker verifies ID-token issuer/audience against it.
 FIREBASE_PROJECT_ID = "fire-os-dd6d6"
-# OPENROUTER_API_KEY is set as a Worker secret in the Cloudflare dashboard
-# (Workers & Pages → fire-os-assistant → Settings → Variables & Secrets).
-# It is deliberately not in [secrets] required, so deploys never fail on it;
-# the Worker returns 500 'Assistant provider is not configured' until set.
+# Cloudflare Workers AI binding (Free plan: 10,000 Neurons/day at no charge).
+# Used as the primary assistant provider; OpenRouter below is optional fallback.
+[ai]
+binding = "AI"
+
+# OPENROUTER_API_KEY is optional fallback set as a Worker secret in Cloudflare.
 
 [[ratelimits]]
 name = "ASSISTANT_RATE_LIMITER"

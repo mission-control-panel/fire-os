@@ -440,4 +440,62 @@ describe('Assistant Worker', () => {
     expect(await response.json()).toEqual({ error: 'contextSummary too large (max 100KB)' });
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it('uses Workers AI binding first without requiring OPENROUTER_API_KEY', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const run = vi.fn().mockResolvedValue({ response: 'Workers AI reply' });
+    const { OPENROUTER_API_KEY: _drop, ...envWithoutOpenRouter } = env;
+    void _drop;
+
+    const response = await worker.fetch(queryRequest(), {
+      ...envWithoutOpenRouter,
+      AI: { run },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ reply: 'Workers AI reply' });
+    expect(run).toHaveBeenCalledWith('@cf/zai-org/glm-4.7-flash', {
+      messages: expect.arrayContaining([
+        expect.objectContaining({ role: 'system' }),
+        { role: 'user', content: 'How is my plan progressing?' },
+      ]),
+      max_tokens: 1024,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the next free Workers AI model and extracts proposedChanges', async () => {
+    const run = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('model overloaded'))
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: '```json\n{"profile":{"age":35}}\n```' } }],
+      });
+    const { OPENROUTER_API_KEY: _drop, ...envWithoutOpenRouter } = env;
+    void _drop;
+
+    const response = await worker.fetch(queryRequest(), {
+      ...envWithoutOpenRouter,
+      AI: { run },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      reply: '```json\n{"profile":{"age":35}}\n```',
+      proposedChanges: { profile: { age: 35 } },
+    });
+    expect(run).toHaveBeenNthCalledWith(1, '@cf/zai-org/glm-4.7-flash', expect.any(Object));
+    expect(run).toHaveBeenNthCalledWith(2, '@cf/google/gemma-4-26b-a4b-it', expect.any(Object));
+  });
+
+  it('returns 500 when neither Workers AI nor OpenRouter is configured', async () => {
+    const { OPENROUTER_API_KEY: _drop, ...envWithoutProviders } = env;
+    void _drop;
+
+    const response = await worker.fetch(queryRequest(), envWithoutProviders);
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: 'Assistant provider is not configured.' });
+  });
 });

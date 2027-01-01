@@ -59,8 +59,13 @@ function conversationIdFor(uid: string): string {
   return `user-${hash.toString(16).padStart(8, '0')}`;
 }
 
+interface WorkersAiBinding {
+  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+}
+
 interface Env {
-  OPENROUTER_API_KEY: string;
+  AI?: WorkersAiBinding;
+  OPENROUTER_API_KEY?: string;
   ASSISTANT_RATE_LIMITER: {
     limit(options: { key: string }): Promise<{ success: boolean }>;
   };
@@ -69,9 +74,16 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// OpenRouter free tier (verified live against /api/v1/models on 2027-01-01):
-// meta/muse-ember-1.1:free was retired (only paid meta/muse-ember-1.1 remains).
-// Prefer Gemma 4 instruction-tuned free models, falling back to openrouter/free.
+// Primary provider: Cloudflare Workers AI Free-plan-eligible models
+// (10,000 Neurons/day, resets 00:00 UTC). Avoid Paid-only models (kimi-k2.6,
+// kimi-k2.7-code, glm-5.2) which return 403 on Free.
+const WORKERS_AI_MODELS = [
+  '@cf/zai-org/glm-4.7-flash',
+  '@cf/google/gemma-4-26b-a4b-it',
+  '@cf/nvidia/nemotron-3-120b-a12b',
+] as const;
+
+// Optional fallback: OpenRouter free tier (verified live against /api/v1/models on 2027-01-01).
 const OPENROUTER_MODELS = [
   'google/gemma-4-31b-it:free',
   'google/gemma-4-26b-a4b-it:free',
@@ -445,7 +457,9 @@ export default {
       return json({ error: 'Authentication is not configured.' }, 500, request, env);
     }
     if (!user) return json({ error: SIGN_IN_ERROR, code: 'unauthenticated' }, 401, request, env);
-    if (!env.OPENROUTER_API_KEY) return json({ error: 'Assistant provider is not configured.' }, 500, request, env);
+    if (!env.AI && !env.OPENROUTER_API_KEY) {
+      return json({ error: 'Assistant provider is not configured.' }, 500, request, env);
+    }
 
     const contentLength = Number(request.headers.get('Content-Length'));
     if (Number.isFinite(contentLength) && contentLength > MAX_REQUEST_BYTES) {
@@ -493,67 +507,139 @@ export default {
       'gen_ai.agent.id': AGENT_ID,
       'gen_ai.conversation.id': conversationId,
     };
+    const extractWorkersAiResult = (raw: unknown): { reply: string; inputTokens?: number; outputTokens?: number } => {
+      if (typeof raw === 'string') return { reply: raw.trim() };
+      if (!raw || typeof raw !== 'object') return { reply: '' };
+      const rec = raw as {
+        response?: unknown;
+        choices?: Array<{ message?: { content?: unknown } }>;
+        usage?: { prompt_tokens?: number; completion_tokens?: number };
+      };
+      let reply = '';
+      if (typeof rec.response === 'string') {
+        reply = rec.response.trim();
+      } else {
+        const content = rec.choices?.[0]?.message?.content;
+        if (typeof content === 'string') {
+          reply = content.trim();
+        } else if (Array.isArray(content)) {
+          reply = content
+            .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+            .join('')
+            .trim();
+        }
+      }
+      return {
+        reply,
+        ...(typeof rec.usage?.prompt_tokens === 'number' ? { inputTokens: rec.usage.prompt_tokens } : {}),
+        ...(typeof rec.usage?.completion_tokens === 'number' ? { outputTokens: rec.usage.completion_tokens } : {}),
+      };
+    };
+
+    const chatMessages = [{ role: 'system', content: systemPrompt }, ...messages];
+
     return tracing.enterSpan('invoke_agent', async (invokeSpan) => {
       invokeSpan.setAttributes({ ...agentIdentity, 'gen_ai.operation.name': 'invoke_agent' });
-      try {
-        const result = await tracing.enterSpan('chat', async (chatSpan) => {
-          chatSpan.setAttributes({
-            ...agentIdentity,
-            'gen_ai.operation.name': 'chat',
-            'gen_ai.request.model': OPENROUTER_MODELS[0],
-          });
+      let lastError: unknown = null;
+
+      if (env.AI) {
+        for (const model of WORKERS_AI_MODELS) {
           try {
-            const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-                'HTTP-Referer': 'https://fire-os-dd6d6.web.app',
-                'X-Title': 'FIRE OS',
-              },
-              body: JSON.stringify({
-                models: OPENROUTER_MODELS,
-                messages: [{ role: 'system', content: systemPrompt }, ...messages],
-                // Reasoning-capable free models spend output budget on hidden
-                // reasoning first: 180 and 1024 both produced empty content
-                // live (reasoning_tokens=1022, finish=length at 1024 cap).
-                // 2048 leaves room for the short answer; the system prompt
-                // still targets ~80 words.
-                max_tokens: 2048,
-                stream: false,
-              }),
-              signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+            const aiResult = await tracing.enterSpan('chat', async (chatSpan) => {
+              chatSpan.setAttributes({
+                ...agentIdentity,
+                'gen_ai.operation.name': 'chat',
+                'gen_ai.request.model': model,
+              });
+              try {
+                const raw = await env.AI!.run(model, {
+                  messages: chatMessages,
+                  max_tokens: 1024,
+                });
+                const parsed = extractWorkersAiResult(raw);
+                if (typeof parsed.inputTokens === 'number') {
+                  chatSpan.setAttribute('gen_ai.usage.input_tokens', parsed.inputTokens);
+                }
+                if (typeof parsed.outputTokens === 'number') {
+                  chatSpan.setAttribute('gen_ai.usage.output_tokens', parsed.outputTokens);
+                }
+                return parsed;
+              } catch (err) {
+                chatSpan.recordException(err);
+                chatSpan.setStatus({ code: 'error', message: 'Workers AI call failed' });
+                throw err;
+              }
             });
-            if (!response.ok) {
-              throw new Error(`OpenRouter HTTP ${response.status}: ${upstreamErrorMessage(await response.text())}`);
+            if (aiResult.reply) {
+              const proposedChanges = extractProposedChanges(aiResult.reply);
+              return json({ reply: aiResult.reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
             }
-            const r = await response.json() as OpenRouterResult;
-            if (typeof r.usage?.prompt_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', r.usage.prompt_tokens);
-            if (typeof r.usage?.completion_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', r.usage.completion_tokens);
-            return r;
-          } catch (err) {
-            chatSpan.recordException(err);
-            chatSpan.setStatus({ code: 'error', message: 'OpenRouter call failed' });
-            throw err;
+            lastError = new Error(`empty Workers AI response (${model})`);
+            console.warn(`Workers AI returned empty response for ${model}`);
+          } catch (error) {
+            lastError = error;
+            console.warn(`Workers AI unavailable (${model}): ${error instanceof Error ? error.message : 'unknown error'}`);
           }
-        });
-        const reply = result.choices?.[0]?.message?.content || '';
-        if (!reply) {
-          const first = result.choices?.[0];
-          throw new Error(
-            `empty OpenRouter response (served=${result.model ?? '?'}, finish=${first?.finish_reason ?? '?'}, ` +
-            `messageKeys=${first?.message ? Object.keys(first.message).join(',') : 'none'}, usage=${JSON.stringify(result.usage ?? null)})`,
-          );
         }
-        const proposedChanges = extractProposedChanges(reply);
-        return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
-      } catch (error) {
-        // Model unavailable: same deterministic fallback; detail stays server-side.
-        invokeSpan.recordException(error);
-        invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
-        console.warn(`OpenRouter unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
-        return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
       }
+
+      if (env.OPENROUTER_API_KEY) {
+        try {
+          const result = await tracing.enterSpan('chat', async (chatSpan) => {
+            chatSpan.setAttributes({
+              ...agentIdentity,
+              'gen_ai.operation.name': 'chat',
+              'gen_ai.request.model': OPENROUTER_MODELS[0],
+            });
+            try {
+              const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+                  'HTTP-Referer': 'https://fire-os-dd6d6.web.app',
+                  'X-Title': 'FIRE OS',
+                },
+                body: JSON.stringify({
+                  models: OPENROUTER_MODELS,
+                  messages: chatMessages,
+                  max_tokens: 2048,
+                  stream: false,
+                }),
+                signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+              });
+              if (!response.ok) {
+                throw new Error(`OpenRouter HTTP ${response.status}: ${upstreamErrorMessage(await response.text())}`);
+              }
+              const r = await response.json() as OpenRouterResult;
+              if (typeof r.usage?.prompt_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', r.usage.prompt_tokens);
+              if (typeof r.usage?.completion_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', r.usage.completion_tokens);
+              return r;
+            } catch (err) {
+              chatSpan.recordException(err);
+              chatSpan.setStatus({ code: 'error', message: 'OpenRouter call failed' });
+              throw err;
+            }
+          });
+          const reply = result.choices?.[0]?.message?.content || '';
+          if (!reply) {
+            const first = result.choices?.[0];
+            throw new Error(
+              `empty OpenRouter response (served=${result.model ?? '?'}, finish=${first?.finish_reason ?? '?'}, ` +
+              `messageKeys=${first?.message ? Object.keys(first.message).join(',') : 'none'}, usage=${JSON.stringify(result.usage ?? null)})`,
+            );
+          }
+          const proposedChanges = extractProposedChanges(reply);
+          return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
+        } catch (error) {
+          lastError = error;
+          console.warn(`OpenRouter unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
+        }
+      }
+
+      invokeSpan.recordException(lastError ?? new Error('assistant unavailable'));
+      invokeSpan.setStatus({ code: 'error', message: 'agent turn failed' });
+      return json({ reply: FALLBACK_REPLY, fallback: true }, 200, request, env);
     });
   },
 };
