@@ -69,12 +69,14 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// OpenRouter free tier (owner-directed 2026-12-11): prefer muse-ember-1.1:free
-// (verified in OpenRouter's live catalog: $0, 1M context), fall back to the
-// openrouter/free router. Workers AI alternatives all failed live: llama fp8
-// deprecated (5028), muse-ember via AI Gateway needs prepaid credits (2021),
-// native llama-3.2-3b exhausts the 10k/day free neuron allocation (4006).
-const OPENROUTER_MODELS = ['meta/muse-ember-1.1:free', 'openrouter/free'];
+// OpenRouter free tier (verified live against /api/v1/models on 2027-01-01):
+// meta/muse-ember-1.1:free was retired (only paid meta/muse-ember-1.1 remains).
+// Prefer Gemma 4 instruction-tuned free models, falling back to openrouter/free.
+const OPENROUTER_MODELS = [
+  'google/gemma-4-31b-it:free',
+  'google/gemma-4-26b-a4b-it:free',
+  'openrouter/free',
+];
 const UPSTREAM_TIMEOUT_MS = 25_000;
 
 const MAX_REQUEST_BYTES = 100_000;

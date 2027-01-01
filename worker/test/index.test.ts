@@ -312,7 +312,11 @@ describe('Assistant Worker', () => {
       reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(payload.models).toEqual(['meta/muse-ember-1.1:free', 'openrouter/free']);
+    expect(payload.models).toEqual([
+      'google/gemma-4-31b-it:free',
+      'google/gemma-4-26b-a4b-it:free',
+      'openrouter/free',
+    ]);
     expect(payload.messages[0].content).toContain('Current user context');
     expect(payload.messages[0].content).toContain('partial');
     expect(payload.messages[0].content).toContain('do not recommend trades');
@@ -365,7 +369,7 @@ describe('Assistant Worker', () => {
     }
     expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
     expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
-    expect(spans[1].attrs['gen_ai.request.model']).toBe('meta/muse-ember-1.1:free');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('google/gemma-4-31b-it:free');
     expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
     expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
     const allKeys = spans.flatMap((s) => Object.keys(s.attrs));
