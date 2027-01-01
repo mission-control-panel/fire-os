@@ -167,7 +167,9 @@ prices, mutate the portfolio or imply a recommendation or trade.
 ## Assistant endpoint
 
 Production Worker is configured in `worker/wrangler.toml`; secret binding is
-`OPENROUTER_API_KEY`, rate limiter binding is `ASSISTANT_RATE_LIMITER`,
+`CF_AIG_TOKEN` (Cloudflare API token with **AI Gateway - Run** permission),
+AI binding is `AI`, public routing vars are `ACCOUNT_ID` and `GATEWAY_ID`, rate
+limiter binding is `ASSISTANT_RATE_LIMITER`,
 and `[observability.traces]` (enabled, `head_sampling_rate = 1`) plus
 `[observability.agents]` (enabled) turn on metadata-only agent tracing. The
 endpoint accepts OPTIONS and `POST /api/assistant/query`. Authentication comes
@@ -184,19 +186,27 @@ and matching latest question, blocks destructive/PII prompts, then applies the
 rate limit keyed per user (`user:{uid}`), with a per-IP guard (`ip:{addr}`) as a
 second layer — both share the same `ASSISTANT_RATE_LIMITER` binding, 20
 req/min each, binding failure => 503. It forwards sanitized context and messages
-to OpenRouter (`meta/muse-ember-1.1:free`, then `openrouter/free` router),
-max 2048 output tokens, 25s timeout. A
-model error returns HTTP 200 with a deterministic `{ reply, fallback:
-true }` so the client degrades gracefully instead of surfacing an opaque
-provider error. CORS `ALLOWED_ORIGIN` is a comma-separated origin allowlist; it
-must include every host that serves the UI, or the Assistant fails CORS in
-production only. `Access-Control-Allow-Headers` now admits `Authorization` so
-the browser can send the token cross-origin. See [AI](ai.md) for exact
-validation, response shape, prompt and proposal handling.
+directly to Workers AI (`@cf/zai-org/glm-4.7-flash`, single attempt through AI
+Gateway `default`, `collectLog: false` so payloads are never stored) and, on
+failure or empty/whitespace output, falls back to `openrouter/free` via the AI
+Gateway OpenRouter completions endpoint with `cf-aig-authorization: Bearer <CF_AIG_TOKEN>`,
+`cf-aig-collect-log-payload: false`, `cf-aig-request-timeout: 15000`,
+`cf-aig-max-attempts: 1`, and no `Authorization` header (gateway BYOK injects
+the OpenRouter key), max 2048 output tokens, 25s outer timeout. Successful
+replies include `provider`, `model`, and the `x-assistant-provider` header
+(`Access-Control-Expose-Headers: x-assistant-provider`). Fallback HTTP `429`
+returns a friendly retry message; other dual-provider errors return HTTP 200
+with a deterministic `{ reply, fallback: true }` so the client degrades
+gracefully instead of surfacing an opaque provider error. CORS `ALLOWED_ORIGIN`
+is a comma-separated origin allowlist; it must include every host that serves
+the UI, or the Assistant fails CORS in production only.
+`Access-Control-Allow-Headers` admits `Authorization` so the browser can send
+the token cross-origin. See [AI](ai.md) for exact validation, response shape,
+prompt and proposal handling.
 
 There is no local Assistant proxy: the Worker is the only implementation. For
 local Worker work run `npx wrangler dev --config worker/wrangler.toml` with
-`OPENROUTER_API_KEY` in `.dev.vars`, and point `VITE_ASSISTANT_API_URL` at the
+`CF_AIG_TOKEN` in `.dev.vars`, and point `VITE_ASSISTANT_API_URL` at the
 local Wrangler URL (otherwise the browser calls the deployed Worker).
 
 ## Market endpoints
@@ -231,8 +241,9 @@ client rather than breaking the charts.
 
 ## Configuration and deployment
 
-Root `.env.example` describes browser config. `OPENROUTER_API_KEY` is a server
-secret only (Cloudflare dashboard / wrangler secret). Build injects `VITE_*`
+Root `.env.example` describes browser config. `CF_AIG_TOKEN` is a server secret
+only (Cloudflare dashboard / wrangler secret); the OpenRouter API key lives
+solely as an AI Gateway BYOK Provider Key. Build injects `VITE_*`
 variables; they are public by design.
 Hosting CSP, COOP, X-Frame-Options and related headers are configured in
 `firebase.json`; CSP connect-src allows Firebase, the Assistant/market Worker

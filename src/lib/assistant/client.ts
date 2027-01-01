@@ -4,9 +4,13 @@
  * proxy such as Cloudflare Workers; API keys remain server-side.
  */
 
+export type AssistantProvider = 'workers-ai' | 'openrouter';
+
 export interface AssistantQueryResponse {
   reply: string;
   proposedChanges?: Record<string, unknown>;
+  provider?: AssistantProvider;
+  model?: string;
 }
 
 export interface AssistantConversationMessage {
@@ -16,7 +20,9 @@ export interface AssistantConversationMessage {
 
 /** Keep the longest valid suffix: user-starting, alternating, user-ending. */
 export function normalizeConversationMessages(messages: AssistantConversationMessage[]): AssistantConversationMessage[] {
-  const clean = messages.map((message) => ({ ...message, content: message.content.trim() })).filter((message) => message.content);
+  const clean = messages
+    .map((message) => ({ role: message.role, content: message.content.trim() }))
+    .filter((message) => message.content);
   const end = clean.length - 1;
   if (end < 0 || clean[end].role !== 'user') return [];
   for (let start = Math.max(0, end - 11); start <= end; start += 1) {
@@ -99,11 +105,18 @@ export async function queryAssistant(
       );
     }
 
+    const headerProvider = resp.headers?.get?.('x-assistant-provider');
+    const rawProvider = typeof rec.provider === 'string' ? rec.provider : headerProvider;
+    const provider: AssistantProvider | undefined =
+      rawProvider === 'workers-ai' || rawProvider === 'openrouter' ? rawProvider : undefined;
+
     return {
       reply: typeof rec.reply === 'string' ? rec.reply : '',
       ...(rec.proposedChanges && typeof rec.proposedChanges === 'object'
         ? { proposedChanges: rec.proposedChanges as Record<string, unknown> }
         : {}),
+      ...(provider ? { provider } : {}),
+      ...(typeof rec.model === 'string' && rec.model ? { model: rec.model } : {}),
     };
   } finally {
     clearTimeout(timer);

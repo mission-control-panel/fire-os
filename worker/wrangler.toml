@@ -9,12 +9,17 @@ compatibility_date = "2026-03-01"
 ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173,https://ais-dev-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app,https://ais-pre-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app"
 # Public Firebase project id; the Worker verifies ID-token issuer/audience against it.
 FIREBASE_PROJECT_ID = "fire-os-dd6d6"
-# Cloudflare Workers AI binding (Free plan: 10,000 Neurons/day at no charge).
-# Used as the primary assistant provider; OpenRouter below is optional fallback.
+# Cloudflare account & AI Gateway routing (non-secret). Gateway auth is ON.
+ACCOUNT_ID = "b7132018044bd3e02dfe589528000ea6"
+GATEWAY_ID = "default"
+
+# Cloudflare Workers AI binding (Free plan: 10,000 Neurons/day, resets 00:00 UTC).
+# OpenRouter API key is stored as a gateway Provider Key (BYOK), never in code.
 [ai]
 binding = "AI"
 
-# OPENROUTER_API_KEY is optional fallback set as a Worker secret in Cloudflare.
+# Required secret (set via `wrangler secret put CF_AIG_TOKEN`):
+# Cloudflare API token with the "AI Gateway - Run" permission.
 
 [[ratelimits]]
 name = "ASSISTANT_RATE_LIMITER"

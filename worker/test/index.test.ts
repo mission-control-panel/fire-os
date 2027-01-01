@@ -11,7 +11,9 @@ vi.mock('../src/firebase-auth', () => ({
 const PRIMARY_ORIGIN = 'https://fire-os-dd6d6.firebaseapp.com';
 
 const env = {
-  OPENROUTER_API_KEY: 'test-key',
+  ACCOUNT_ID: 'b7132018044bd3e02dfe589528000ea6',
+  GATEWAY_ID: 'default',
+  CF_AIG_TOKEN: 'test-aig-token',
   FIREBASE_PROJECT_ID: 'fire-os-test',
   ASSISTANT_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
   ALLOWED_ORIGIN: `${PRIMARY_ORIGIN},https://fire-os-dd6d6.web.app,http://localhost:5173`,
@@ -305,23 +307,32 @@ describe('Assistant Worker', () => {
       }),
       env,
     );
-    const payload = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    const [requestUrl, requestInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const headers = requestInit.headers as Record<string, string>;
+    const payload = JSON.parse(requestInit.body as string);
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('x-assistant-provider')).toBe('openrouter');
     expect(await response.json()).toEqual({
       reply: '```json\n{"profile":{"age":40},"currentUser":"ignored","unknown":"ignored"}\n```',
+      provider: 'openrouter',
+      model: 'openrouter/free',
       proposedChanges: { profile: { age: 40 } },
     });
-    expect(payload.models).toEqual([
-      'google/gemma-4-31b-it:free',
-      'google/gemma-4-26b-a4b-it:free',
-      'openrouter/free',
-    ]);
+    expect(requestUrl).toBe(
+      'https://gateway.ai.cloudflare.com/v1/b7132018044bd3e02dfe589528000ea6/default/openrouter/v1/chat/completions',
+    );
+    expect(headers['cf-aig-authorization']).toBe('Bearer test-aig-token');
+    expect(headers['cf-aig-collect-log-payload']).toBe('false');
+    expect(headers['cf-aig-request-timeout']).toBe('15000');
+    expect(headers['cf-aig-max-attempts']).toBe('1');
+    expect(headers.Authorization).toBeUndefined();
+    expect(payload.model).toBe('openrouter/free');
     expect(payload.messages[0].content).toContain('Current user context');
     expect(payload.messages[0].content).toContain('partial');
     expect(payload.messages[0].content).toContain('do not recommend trades');
     expect(payload.max_tokens).toBe(2048);
-    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
+    expect(requestInit.signal).toBeInstanceOf(AbortSignal);
   });
 
   it('traces one invoke_agent turn with a nested chat span (metadata only)', async () => {
@@ -369,7 +380,7 @@ describe('Assistant Worker', () => {
     }
     expect(spans[0].attrs['gen_ai.operation.name']).toBe('invoke_agent');
     expect(spans[1].attrs['gen_ai.operation.name']).toBe('chat');
-    expect(spans[1].attrs['gen_ai.request.model']).toBe('google/gemma-4-31b-it:free');
+    expect(spans[1].attrs['gen_ai.request.model']).toBe('openrouter/free');
     expect(spans[1].attrs['gen_ai.usage.input_tokens']).toBe(10);
     expect(spans[1].attrs['gen_ai.usage.output_tokens']).toBe(5);
     const allKeys = spans.flatMap((s) => Object.keys(s.attrs));
@@ -382,7 +393,7 @@ describe('Assistant Worker', () => {
     const fetchMock = vi.fn().mockImplementation(
       async () =>
         new Response(JSON.stringify({ error: { message: 'provider unavailable' } }), {
-          status: 429,
+          status: 502,
         }),
     );
     vi.stubGlobal('fetch', fetchMock);
@@ -394,6 +405,23 @@ describe('Assistant Worker', () => {
     expect(body.fallback).toBe(true);
     expect(body.reply).toContain('temporarily unavailable');
     expect(JSON.stringify(body)).not.toContain('provider unavailable');
+  });
+
+  it('returns a friendly 429 when the OpenRouter fallback is rate-limited', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ error: { message: 'rate limited' } }), { status: 429 }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(queryRequest(), env);
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('x-assistant-provider')).toBe('openrouter');
+    expect(body.provider).toBe('openrouter');
+    expect(body.error).toContain('rate-limited');
   });
 
   it('degrades to a deterministic fallback reply when the provider times out', async () => {
@@ -441,56 +469,123 @@ describe('Assistant Worker', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('uses Workers AI binding first without requiring OPENROUTER_API_KEY', async () => {
+  it('uses Workers AI direct model via AI Gateway without requiring CF_AIG_TOKEN', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
     const run = vi.fn().mockResolvedValue({ response: 'Workers AI reply' });
-    const { OPENROUTER_API_KEY: _drop, ...envWithoutOpenRouter } = env;
+    const { CF_AIG_TOKEN: _drop, ...envWithoutToken } = env;
     void _drop;
 
     const response = await worker.fetch(queryRequest(), {
-      ...envWithoutOpenRouter,
+      ...envWithoutToken,
       AI: { run },
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ reply: 'Workers AI reply' });
-    expect(run).toHaveBeenCalledWith('@cf/zai-org/glm-4.7-flash', {
-      messages: expect.arrayContaining([
-        expect.objectContaining({ role: 'system' }),
-        { role: 'user', content: 'How is my plan progressing?' },
-      ]),
-      max_tokens: 1024,
+    expect(response.headers.get('x-assistant-provider')).toBe('workers-ai');
+    expect(await response.json()).toEqual({
+      reply: 'Workers AI reply',
+      provider: 'workers-ai',
+      model: '@cf/zai-org/glm-4.7-flash',
     });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledWith(
+      '@cf/zai-org/glm-4.7-flash',
+      {
+        messages: expect.arrayContaining([
+          expect.objectContaining({ role: 'system' }),
+          { role: 'user', content: 'How is my plan progressing?' },
+        ]),
+        max_tokens: 1024,
+      },
+      { gateway: { id: 'default', collectLog: false } },
+    );
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('falls back to the next free Workers AI model and extracts proposedChanges', async () => {
-    const run = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('model overloaded'))
-      .mockResolvedValueOnce({
-        choices: [{ message: { content: '```json\n{"profile":{"age":35}}\n```' } }],
-      });
-    const { OPENROUTER_API_KEY: _drop, ...envWithoutOpenRouter } = env;
-    void _drop;
+  it('falls back to OpenRouter when Workers AI returns whitespace only', async () => {
+    const run = vi.fn().mockResolvedValue({ response: '   \n  ' });
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: 'OpenRouter answered' } }],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
 
     const response = await worker.fetch(queryRequest(), {
-      ...envWithoutOpenRouter,
+      ...env,
       AI: { run },
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('x-assistant-provider')).toBe('openrouter');
     expect(await response.json()).toEqual({
-      reply: '```json\n{"profile":{"age":35}}\n```',
-      proposedChanges: { profile: { age: 35 } },
+      reply: 'OpenRouter answered',
+      provider: 'openrouter',
+      model: 'openrouter/free',
     });
-    expect(run).toHaveBeenNthCalledWith(1, '@cf/zai-org/glm-4.7-flash', expect.any(Object));
-    expect(run).toHaveBeenNthCalledWith(2, '@cf/google/gemma-4-26b-a4b-it', expect.any(Object));
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('returns 500 when neither Workers AI nor OpenRouter is configured', async () => {
-    const { OPENROUTER_API_KEY: _drop, ...envWithoutProviders } = env;
+  it('falls back once to OpenRouter via AI Gateway BYOK when Workers AI fails', async () => {
+    const run = vi.fn().mockRejectedValue(new Error('daily neurons exceeded'));
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          model: 'google/gemma-4-26b-a4b-it:free',
+          choices: [{ message: { content: '```json\n{"profile":{"age":35}}\n```' } }],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await worker.fetch(queryRequest(), {
+      ...env,
+      AI: { run },
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-assistant-provider')).toBe('openrouter');
+    expect(await response.json()).toEqual({
+      reply: '```json\n{"profile":{"age":35}}\n```',
+      provider: 'openrouter',
+      model: 'google/gemma-4-26b-a4b-it:free',
+      proposedChanges: { profile: { age: 35 } },
+    });
+    // Single attempt only — no retry loop burning daily Neurons.
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers['cf-aig-authorization']).toBe('Bearer test-aig-token');
+    expect(headers['cf-aig-request-timeout']).toBe('15000');
+    expect(headers['cf-aig-max-attempts']).toBe('1');
+    expect(headers.Authorization).toBeUndefined();
+  });
+
+  it('returns safe fallback when primary fails and CF_AIG_TOKEN is absent', async () => {
+    const run = vi.fn().mockRejectedValue(new Error('unavailable'));
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { CF_AIG_TOKEN: _drop, ...envWithoutToken } = env;
+    void _drop;
+
+    const response = await worker.fetch(queryRequest(), {
+      ...envWithoutToken,
+      AI: { run },
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ fallback: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 500 when neither Workers AI nor AI Gateway fallback is configured', async () => {
+    const { CF_AIG_TOKEN: _drop, ...envWithoutProviders } = env;
     void _drop;
 
     const response = await worker.fetch(queryRequest(), envWithoutProviders);

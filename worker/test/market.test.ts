@@ -4,7 +4,6 @@ import worker from '../src/index';
 const PRIMARY_ORIGIN = 'https://fire-os-dd6d6.firebaseapp.com';
 
 const env = {
-  OPENROUTER_API_KEY: 'test-key',
   ASSISTANT_RATE_LIMITER: { limit: vi.fn().mockResolvedValue({ success: true }) },
   ALLOWED_ORIGIN: `${PRIMARY_ORIGIN},http://localhost:5173`,
 };

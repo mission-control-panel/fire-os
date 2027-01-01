@@ -394,14 +394,19 @@ POSTs to `/api/assistant/query`. The Worker verifies the token (signature,
 issuer, audience, expiry), validates the request and
 extracted-proposal envelopes with Zod in `shared/assistant-policy.js`, applies
 the separate prompt regex policy, rate limits per user (with a per-IP guard),
-forwards a system prompt and conversation to OpenRouter
-(`meta/muse-ember-1.1:free`, then `openrouter/free` router fallback), extracts only a
-complete plain or fenced JSON proposal from model output, and returns the reply — a deterministic fallback
-reply when the model is unavailable. Signed-out users get a sign-in prompt and
-no request is sent.
+forwards a system prompt and conversation directly to Workers AI
+(`@cf/zai-org/glm-4.7-flash`, single attempt through AI Gateway `default`,
+payload logging disabled), falling back to OpenRouter (`openrouter/free`) via
+the AI Gateway OpenRouter completions endpoint with BYOK when the primary fails,
+returns `provider` (`workers-ai` or `openrouter`), `model`, and the
+`x-assistant-provider` header, extracts only a complete plain or fenced JSON
+proposal from model output, and returns a friendly `429` on fallback rate
+limits or a deterministic fallback reply when both providers are unavailable.
+Signed-out users get a sign-in prompt and no request is sent.
 The same Worker serves the read-only `GET /api/market/*` Yahoo proxy with
 Cache-API TTLs and stale fallback.
-The `OPENROUTER_API_KEY` credential remains server-side. `PERSISTED_ALLOWLIST` remains the
+The `CF_AIG_TOKEN` credential remains server-side and the OpenRouter key lives
+only as a gateway BYOK Provider Key (never in repo or Worker secrets). `PERSISTED_ALLOWLIST` remains the
 server's top-level output projection and excludes valuation caches and privacy
 controls; the browser recursively merges assistant-writable proposal sections
 into a candidate and validates the full persisted state before review or
@@ -415,11 +420,13 @@ boundaries are in [AI reference](ai.md).
 
 - Browser public config: `VITE_FIREBASE_*`, optional
   `VITE_ASSISTANT_API_URL` (Assistant + market Worker base); see `.env.example`.
-- Worker secret: `OPENROUTER_API_KEY` (set in the Cloudflare dashboard, never
-  in repo/env); routing/limits + observability in `worker/wrangler.toml`
-  (public `FIREBASE_PROJECT_ID` var keys the ID-token verification).
+- Worker secret: `CF_AIG_TOKEN` (Cloudflare API token with **AI Gateway - Run**
+  permission, never in repo/env); routing/limits + observability in
+  `worker/wrangler.toml` (`AI` binding, `ACCOUNT_ID`, `GATEWAY_ID`, and public
+  `FIREBASE_PROJECT_ID` var). OpenRouter key is configured solely as an AI
+  Gateway BYOK Provider Key.
 - Local Worker dev: `npx wrangler dev --config worker/wrangler.toml` with
-  `OPENROUTER_API_KEY` in `.dev.vars`.
+  `CF_AIG_TOKEN` in `.dev.vars`.
 - Hosting headers/CSP, app rewrites, auth domains and Firestore paths are in
   `firebase.json` and `firestore.rules`.
 - Tests: `npm test`, `npm run test:worker`,

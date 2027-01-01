@@ -30,6 +30,7 @@ import {
   normalizeConversationMessages,
   queryAssistant,
   type AssistantConversationMessage,
+  type AssistantProvider,
 } from '@/lib/assistant/client';
 import { buildContextSummary } from '@/lib/assistant/sanitize';
 import { ASSISTANT_TOOL_NAMES, runAssistantTool, type AssistantToolName, type ToolResult } from '@/lib/assistant/tools';
@@ -69,6 +70,19 @@ interface PendingProposal {
   stateFingerprint: string;
 }
 
+interface ChatMessage extends AssistantConversationMessage {
+  provider?: AssistantProvider;
+  model?: string;
+}
+
+function providerCaption(msg: ChatMessage): string | null {
+  if (msg.role !== 'assistant' || !msg.provider) return null;
+  if (msg.provider === 'workers-ai') {
+    return `Workers AI · ${msg.model ? msg.model.split('/').pop() : 'glm-4.7-flash'}`;
+  }
+  return 'OpenRouter fallback · free router';
+}
+
 const STARTER_PROMPTS = [
   'Summarize my net worth, liquidity runway, and key gaps.',
   'Am I on track for my FIRE target with my current SIP and assumptions?',
@@ -99,7 +113,7 @@ export function AssistantRoute() {
   const [consent, setConsent] = useState<ConsentState>(() => readConsent(consentScope(auth?.currentUser?.uid)));
   const [audit, setAudit] = useState<AssistantActionEntry[]>(() => readAssistantAudit(consentScope(auth?.currentUser?.uid)));
 
-  const [messages, setMessages] = useState<AssistantConversationMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -230,7 +244,12 @@ export function AssistantRoute() {
 
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: response.reply || 'No response received from the assistant service.' },
+        {
+          role: 'assistant',
+          content: response.reply || 'No response received from the assistant service.',
+          ...(response.provider ? { provider: response.provider } : {}),
+          ...(response.model ? { model: response.model } : {}),
+        },
       ]);
 
       if (response.proposedChanges) {
@@ -266,7 +285,9 @@ export function AssistantRoute() {
             ? 'Your sign-in session expired or was rejected by the assistant API. Please sign out and sign back in.'
             : err.status === 404
               ? 'Assistant API endpoint not found. Configure VITE_ASSISTANT_API_URL to point to your deployed Worker.'
-              : err.message,
+              : err.status === 429
+                ? 'The assistant is temporarily rate-limited. Please wait a moment and try again — all 7 on-device tools work normally.'
+                : err.message,
         );
       } else if (err instanceof DOMException && err.name === 'AbortError') {
         setError('Assistant request timed out. Please try again in a moment.');
@@ -480,26 +501,34 @@ export function AssistantRoute() {
                       benefit="Your message uses the exact same net worth, retirement, safety, and insurance engines shown in the app."
                     />
                   ) : (
-                    messages.map((msg, idx) => (
-                      <div
-                        key={idx}
-                        className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                      >
+                    messages.map((msg, idx) => {
+                      const caption = providerCaption(msg);
+                      return (
                         <div
-                          className={`max-w-[88%] rounded-lg px-3.5 py-2.5 text-sm ${
-                            msg.role === 'user'
-                              ? 'bg-(--color-primary) text-(--color-on-primary)'
-                              : 'border border-(--color-border) bg-(--color-surface-raised) text-(--color-foreground)'
-                          }`}
+                          key={idx}
+                          className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                         >
-                          {msg.role === 'user' ? (
-                            <p className="whitespace-pre-wrap">{msg.content}</p>
-                          ) : (
-                            <AssistantMarkdown content={msg.content} />
+                          <div
+                            className={`max-w-[88%] rounded-lg px-3.5 py-2.5 text-sm ${
+                              msg.role === 'user'
+                                ? 'bg-(--color-primary) text-(--color-on-primary)'
+                                : 'border border-(--color-border) bg-(--color-surface-raised) text-(--color-foreground)'
+                            }`}
+                          >
+                            {msg.role === 'user' ? (
+                              <p className="whitespace-pre-wrap">{msg.content}</p>
+                            ) : (
+                              <AssistantMarkdown content={msg.content} />
+                            )}
+                          </div>
+                          {caption && (
+                            <span className="mt-1 px-1 text-[11px] text-(--color-muted-foreground)">
+                              {caption}
+                            </span>
                           )}
                         </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                   {sending && (
                     <div className="flex justify-start">

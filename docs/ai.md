@@ -9,7 +9,7 @@ Deep Chat UI
  -> buildContextSummary(state, sendExact)
  -> POST { question, contextSummary, messages, sendExact }
  -> Cloudflare Worker (via VITE_ASSISTANT_API_URL, dev and production)
- -> shared shape/prompt policy -> OpenRouter (meta/muse-ember-1.1:free, openrouter/free router fallback)
+ -> shared shape/prompt policy -> Workers AI (@cf/zai-org/glm-4.7-flash) -> OpenRouter (openrouter/free via AI Gateway BYOK)
  <- { reply, proposedChanges? }
  -> display reply; validate proposal -> diff -> user confirmation
  -> optional re-authentication -> snapshot -> apply -> local/cloud persistence
@@ -107,29 +107,38 @@ enforces the
 100 KB body cap (413), parses JSON (400), validates message shape and prompt
 policy, then applies a Cloudflare rate limit of 20 requests per minute keyed per
 verified user, plus a per-IP guard as a second layer (binding failure => 503),
-before calling OpenRouter. CORS allows configured
+before calling the primary model. CORS allows configured
 `ALLOWED_ORIGIN`, a comma-separated origin allowlist (entries are trimmed; `*`
-allows any origin), and the preflight now also admits the `Authorization` header.
-A request whose `Origin` is not in the list does not receive its own origin
-echoed back, so the browser blocks it. The allowlist must cover every host the
-UI is served from: both Firebase Hosting hosts (`fire-os-dd6d6.firebaseapp.com`,
-`fire-os-dd6d6.web.app`) and the local dev server. Inference uses OpenRouter
-Chat Completions (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`,
-`messages` + `max_tokens: 2048`, 25s timeout) with the server-side
-`OPENROUTER_API_KEY` secret; a missing key returns 500 before any model call.
-Any model error degrades to
-HTTP 200 `{ reply, fallback: true }` with a deterministic "temporarily
-unavailable" reply; provider error detail never reaches the client. Other
-failures: malformed input 400/413; bad route 404.
+allows any origin), preflight admits the `Authorization` header, and responses
+expose `x-assistant-provider`. A request whose `Origin` is not in the list does
+not receive its own origin echoed back, so the browser blocks it. The allowlist
+must cover every host the UI is served from: both Firebase Hosting hosts
+(`fire-os-dd6d6.firebaseapp.com`, `fire-os-dd6d6.web.app`), the AI Studio
+preview hosts, and the local dev server. Inference calls Workers AI directly
+(`@cf/zai-org/glm-4.7-flash`, single attempt with `gateway: { id: env.GATEWAY_ID,
+collectLog: false }`, no model alias) and falls back to OpenRouter's free router
+(`openrouter/free`) via the AI Gateway OpenRouter completions endpoint using
+`cf-aig-authorization: Bearer <CF_AIG_TOKEN>`,
+`cf-aig-collect-log-payload: false`, `cf-aig-request-timeout: 15000`,
+`cf-aig-max-attempts: 1`, and gateway BYOK (no `Authorization` header,
+`max_tokens: 2048`, 25s outer timeout). If neither `AI` nor the gateway
+fallback config (`ACCOUNT_ID`, `GATEWAY_ID`, `CF_AIG_TOKEN`) is available, the
+Worker returns 500 before any model call. Fallback HTTP `429` returns a friendly
+retry message; any other dual-provider error degrades to HTTP 200
+`{ reply, fallback: true }` with a deterministic "temporarily unavailable"
+reply; provider error detail never reaches the client. Other failures: malformed
+input 400/413; bad route 404.
 
 Request shape/prompt policy live in `shared/assistant-policy.js`, covered by
 `worker/test/`. Treat model error detail and user questions as potentially
 sensitive operational data.
 
-The Worker response includes `fallback: true` when the provider cannot answer;
-the UI keeps the deterministic safety message and performs no
-proposal workflow. Models are fixed in code (`OPENROUTER_MODELS`); no paid
-model route is selected implicitly.
+The Worker response includes `provider` (`workers-ai` or `openrouter`), `model`,
+and the `x-assistant-provider` header on success (rendered as a subtle caption
+in the UI), or `fallback: true` when neither provider can answer; the UI keeps
+the deterministic safety message and performs no proposal workflow. Models are
+fixed in code (`PRIMARY_MODEL` and `FALLBACK_MODEL`); no paid model route is
+selected implicitly.
 
 ## Model output and proposal extraction
 
@@ -139,9 +148,10 @@ avoid PII/raw data, and only propose minimal top-level JSON when needed. It
 clarifies `exact.holdings.sip` means current SIP market value, while
 `exact.monthlySipContribution` is the monthly contribution.
 
-Models are fixed to `meta/muse-ember-1.1:free` first, then the
-`openrouter/free` router fallback. Reply extraction reads the first choice's
-message content. Proposal extraction accepts
+Models are fixed to `@cf/zai-org/glm-4.7-flash` (Workers AI free tier, direct
+model id) first, then the `openrouter/free` router fallback via AI Gateway BYOK.
+Reply extraction reads Workers AI's response/choices text or OpenRouter's first
+choice message content. Proposal extraction accepts
 only a complete JSON object or complete fenced JSON response, then
 `PERSISTED_ALLOWLIST` projects allowed assistant-writable top-level portfolio
 and action fields and removes runtime/underscore keys, including valuation
@@ -201,7 +211,8 @@ Firebase session) gets the same sign-in prompt and no request is sent. Provider
 failures now surface as the deterministic `fallback` reply, so remaining proxy
 errors indicate policy rejections, rate limiting,
 or origin/CSP mismatch. Browser bundle must contain the intended
-`VITE_ASSISTANT_API_URL`. The `OPENROUTER_API_KEY` secret stays server-side;
+`VITE_ASSISTANT_API_URL`. `CF_AIG_TOKEN` stays server-side and the OpenRouter
+key lives only in AI Gateway Provider Keys (BYOK);
 model errors are logged server-side via `console.warn`.
 
 Relevant checks: `npm run test:worker`, unit tests under
@@ -228,11 +239,13 @@ proposal or privacy contract, update both proxy boundary tests and the UI flow.
    is scanned by regex prompt policy. Provider receives context serialized as
    JSON text preceded by system instructions; messages are appended as chat
    transcript.
-5. Worker applies IP limiter then calls OpenRouter
-   (`models: ['meta/muse-ember-1.1:free', 'openrouter/free']`, `messages`,
-   `max_tokens:2048`, 25s timeout) with the server-side API key.
+5. Worker applies user/IP limiters, calls Workers AI (`@cf/zai-org/glm-4.7-flash`,
+   single attempt via AI Gateway `default` with payload logging disabled), and
+   falls back to `openrouter/free` via AI Gateway BYOK (`max_tokens: 2048`, 25s
+   timeout) on failure or empty output.
 6. Proxy extracts the model response text, extracts proposal candidate
-   separately, and returns `{reply, proposedChanges?}`.
+   separately, and returns `{reply, provider, model, proposedChanges?}` with
+   `x-assistant-provider`.
 7. UI sends reply to chat. It defers proposal card until Deep Chat's new `ai`
    response callback; `pendingProposal` is single-slot module memory. Request
    failures send Deep Chat error, append an escaped text attachment and toast.
@@ -247,12 +260,12 @@ explain plain language, use INR, not reveal/request PII, propose only minimal
 top-level JSON, and leave all mutations for explicit client approval. Production
 Worker prompt is inline in `worker/src/index.ts` and defaults to <=80 words.
 
-Inference is fixed to OpenRouter free models (`meta/muse-ember-1.1:free` first,
-then the `openrouter/free` router) with the server-side `OPENROUTER_API_KEY`
-secret. Each turn emits custom spans (`invoke_agent`
-wrapping a nested `chat` span, identity attributes on both, conversation id as
-an opaque hash of the uid) with traces at 100% sampling and **metadata only**
-— no message/system-instruction payloads are recorded
+Inference uses Workers AI `@cf/zai-org/glm-4.7-flash` first (single attempt,
+no alias) and falls back to the `openrouter/free` router via Cloudflare AI
+Gateway BYOK using the server-side `CF_AIG_TOKEN` secret. Each turn emits custom
+spans (`invoke_agent` wrapping a nested `chat` span, identity attributes on
+both, conversation id as an opaque hash of the uid) with traces at 100% sampling
+and **metadata only** — no message/system-instruction payloads are recorded
 (`[observability.traces]` + `[observability.agents]` in `worker/wrangler.toml`).
 (History: a Dec 2026 Workers AI stint was abandoned — llama-3.1-8b-instruct-fp8
 deprecated (5028), muse-ember via AI Gateway needed prepaid credits (2021),

@@ -103,19 +103,22 @@ testing because document responses may be cached for up to one hour.
 ## Assistant
 
 The Assistant sends sanitized portfolio context to a server-side proxy. The
-browser never receives `OPENROUTER_API_KEY`.
+browser never receives `CF_AIG_TOKEN` or any OpenRouter credential (the
+OpenRouter key is stored as a Cloudflare AI Gateway BYOK Provider Key on gateway
+`default`).
 
 ```text
-Browser -> POST /api/assistant/query -> Cloudflare Worker -> OpenRouter
+Browser -> POST /api/assistant/query -> Cloudflare Worker -> AI Gateway (Workers AI primary -> OpenRouter free fallback)
 ```
 
 The production frontend uses `VITE_ASSISTANT_API_URL`. The Worker is configured
-by `worker/wrangler.toml` and requires the `OPENROUTER_API_KEY` secret
-(set it in the Cloudflare dashboard — Workers & Pages → fire-os-assistant →
-Settings → Variables & Secrets — never in repo or chat):
+by `worker/wrangler.toml` with the `AI` binding (`@cf/zai-org/glm-4.7-flash`
+primary, single attempt) and requires the `CF_AIG_TOKEN` secret (a Cloudflare
+API token with **AI Gateway - Run** permission — never commit it to the repo or
+chat):
 
 ```bash
-npx wrangler secret put OPENROUTER_API_KEY --config worker/wrangler.toml
+npx wrangler secret put CF_AIG_TOKEN --config worker/wrangler.toml
 npm run deploy:worker
 npm run build
 npx firebase-tools deploy --only hosting
@@ -126,7 +129,8 @@ else (missing/invalid/expired => `401`), validates message shape, rejects
 destructive and PII-disclosure requests, strips unapproved proposal keys, and
 applies a Cloudflare rate limit of 20 requests per minute keyed per user, with a
 per-IP guard as a second layer. Writes follow propose -> review -> confirm ->
-audit -> undo. OpenRouter failures degrade to a deterministic `fallback` reply;
+audit -> undo. OpenRouter fallback rate limits return HTTP `429` with a friendly
+retry message; provider failures degrade to a deterministic `fallback` reply;
 remaining proxy errors appear as `401` (auth), `403/429` (policy or rate
 limit), or server errors.
 
@@ -266,8 +270,9 @@ SHA and the previousGood SHA before every deploy.
 - **Assistant cannot connect:** inspect the browser CSP, confirm the live
   bundle contains `VITE_ASSISTANT_API_URL`, and probe the Worker endpoint.
 - **Assistant returns the fallback reply:** check Worker logs (`console.warn`
-  lines from the AI call), verify the `OPENROUTER_API_KEY` secret is set and
-  valid, and check OpenRouter free-model availability.
+  lines from the Workers AI and OpenRouter fallback calls), verify the
+  `CF_AIG_TOKEN` secret is set with **AI Gateway - Run** permission, check the
+  gateway BYOK OpenRouter Provider Key, and check daily Workers AI Neuron usage.
 - **Data appears missing:** verify the signed-in UID and active local-storage
   scope before changing Firestore data.
 - **Market data fails:** retain cached values or enter a manual value; public

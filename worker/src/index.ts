@@ -3,8 +3,9 @@ import {
   extractProposedChanges,
   validateAssistantRequest,
 } from '../../shared/assistant-policy.js';
-// Inference runs on OpenRouter free models (OPENROUTER_API_KEY secret; owner
-// supplies/rotates the key). See OPENROUTER_MODELS below.
+// Primary inference runs directly on Workers AI free tier via AI Gateway.
+// Fallback routes through AI Gateway to OpenRouter's free router using BYOK
+// (the OpenRouter key is stored on the gateway, never in code or Worker secrets).
 import { verifyFirebaseIdToken, type VerifiedUser } from './firebase-auth';
 
 const SYSTEM_INSTRUCTIONS = `You are the FIRE OS financial guide: knowledgeable about Indian personal finance, investing, and FIRE planning.
@@ -60,12 +61,21 @@ function conversationIdFor(uid: string): string {
 }
 
 interface WorkersAiBinding {
-  run(model: string, input: Record<string, unknown>): Promise<unknown>;
+  run(
+    model: string,
+    input: Record<string, unknown>,
+    options?: {
+      gateway?: { id: string; collectLog?: boolean; skipCache?: boolean; cacheTtl?: number };
+    },
+  ): Promise<unknown>;
 }
 
 interface Env {
   AI?: WorkersAiBinding;
-  OPENROUTER_API_KEY?: string;
+  ACCOUNT_ID?: string;
+  GATEWAY_ID?: string;
+  /** Cloudflare API token with "AI Gateway - Run" permission (required when gateway auth is on). */
+  CF_AIG_TOKEN?: string;
   ASSISTANT_RATE_LIMITER: {
     limit(options: { key: string }): Promise<{ success: boolean }>;
   };
@@ -74,21 +84,13 @@ interface Env {
   FIREBASE_PROJECT_ID?: string;
 }
 
-// Primary provider: Cloudflare Workers AI Free-plan-eligible models
-// (10,000 Neurons/day, resets 00:00 UTC). Avoid Paid-only models (kimi-k2.6,
-// kimi-k2.7-code, glm-5.2) which return 403 on Free.
-const WORKERS_AI_MODELS = [
-  '@cf/zai-org/glm-4.7-flash',
-  '@cf/google/gemma-4-26b-a4b-it',
-  '@cf/nvidia/nemotron-3-120b-a12b',
-] as const;
+// Primary: Workers AI free-plan eligible model (131k context, 10,000 Neurons/day).
+// Called directly (no model alias; Workers AI @cf/ ids are not in the alias picker).
+const PRIMARY_MODEL = '@cf/zai-org/glm-4.7-flash';
 
-// Optional fallback: OpenRouter free tier (verified live against /api/v1/models on 2027-01-01).
-const OPENROUTER_MODELS = [
-  'google/gemma-4-31b-it:free',
-  'google/gemma-4-26b-a4b-it:free',
-  'openrouter/free',
-];
+// Fallback: OpenRouter Free Models Router via AI Gateway BYOK endpoint.
+const FALLBACK_MODEL = 'openrouter/free';
+const GATEWAY_REQUEST_TIMEOUT_MS = 15_000;
 const UPSTREAM_TIMEOUT_MS = 25_000;
 
 const MAX_REQUEST_BYTES = 100_000;
@@ -121,14 +123,21 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
     'Access-Control-Allow-Origin': isAllowed ? (origin ?? allowed[0] ?? '*') : (allowed[0] ?? 'null'),
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Expose-Headers': 'x-assistant-provider',
     Vary: 'Origin',
   };
 }
 
-function json(data: unknown, status: number, request: Request, env: Env): Response {
+function json(
+  data: unknown,
+  status: number,
+  request: Request,
+  env: Env,
+  extraHeaders: Record<string, string> = {},
+): Response {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders(request, env) },
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(request, env), ...extraHeaders },
   });
 }
 
@@ -457,7 +466,8 @@ export default {
       return json({ error: 'Authentication is not configured.' }, 500, request, env);
     }
     if (!user) return json({ error: SIGN_IN_ERROR, code: 'unauthenticated' }, 401, request, env);
-    if (!env.AI && !env.OPENROUTER_API_KEY) {
+    const hasOpenRouterFallback = Boolean(env.ACCOUNT_ID && env.GATEWAY_ID && env.CF_AIG_TOKEN);
+    if (!env.AI && !hasOpenRouterFallback) {
       return json({ error: 'Assistant provider is not configured.' }, 500, request, env);
     }
 
@@ -542,98 +552,141 @@ export default {
       invokeSpan.setAttributes({ ...agentIdentity, 'gen_ai.operation.name': 'invoke_agent' });
       let lastError: unknown = null;
 
+      // 1. Workers AI primary (direct model id, single attempt — no retry loop to conserve daily Neurons)
       if (env.AI) {
-        for (const model of WORKERS_AI_MODELS) {
-          try {
-            const aiResult = await tracing.enterSpan('chat', async (chatSpan) => {
-              chatSpan.setAttributes({
-                ...agentIdentity,
-                'gen_ai.operation.name': 'chat',
-                'gen_ai.request.model': model,
-              });
-              try {
-                const raw = await env.AI!.run(model, {
-                  messages: chatMessages,
-                  max_tokens: 1024,
-                });
-                const parsed = extractWorkersAiResult(raw);
-                if (typeof parsed.inputTokens === 'number') {
-                  chatSpan.setAttribute('gen_ai.usage.input_tokens', parsed.inputTokens);
-                }
-                if (typeof parsed.outputTokens === 'number') {
-                  chatSpan.setAttribute('gen_ai.usage.output_tokens', parsed.outputTokens);
-                }
-                return parsed;
-              } catch (err) {
-                chatSpan.recordException(err);
-                chatSpan.setStatus({ code: 'error', message: 'Workers AI call failed' });
-                throw err;
-              }
-            });
-            if (aiResult.reply) {
-              const proposedChanges = extractProposedChanges(aiResult.reply);
-              return json({ reply: aiResult.reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
-            }
-            lastError = new Error(`empty Workers AI response (${model})`);
-            console.warn(`Workers AI returned empty response for ${model}`);
-          } catch (error) {
-            lastError = error;
-            console.warn(`Workers AI unavailable (${model}): ${error instanceof Error ? error.message : 'unknown error'}`);
-          }
-        }
-      }
-
-      if (env.OPENROUTER_API_KEY) {
         try {
-          const result = await tracing.enterSpan('chat', async (chatSpan) => {
+          const aiResult = await tracing.enterSpan('chat', async (chatSpan) => {
             chatSpan.setAttributes({
               ...agentIdentity,
               'gen_ai.operation.name': 'chat',
-              'gen_ai.request.model': OPENROUTER_MODELS[0],
+              'gen_ai.request.model': PRIMARY_MODEL,
             });
             try {
-              const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              const raw = await env.AI!.run(
+                PRIMARY_MODEL,
+                { messages: chatMessages, max_tokens: 1024 },
+                // `collectLog: false` omits Workers AI log entries so prompt/response payloads are never stored
+                // (`cf-aig-collect-log-payload` is header-only and not a gateway-level setting).
+                { gateway: { id: env.GATEWAY_ID ?? 'default', collectLog: false } },
+              );
+              const parsed = extractWorkersAiResult(raw);
+              if (typeof parsed.inputTokens === 'number') {
+                chatSpan.setAttribute('gen_ai.usage.input_tokens', parsed.inputTokens);
+              }
+              if (typeof parsed.outputTokens === 'number') {
+                chatSpan.setAttribute('gen_ai.usage.output_tokens', parsed.outputTokens);
+              }
+              return parsed;
+            } catch (err) {
+              chatSpan.recordException(err);
+              chatSpan.setStatus({ code: 'error', message: 'Workers AI call failed' });
+              throw err;
+            }
+          });
+          if (aiResult.reply) {
+            const proposedChanges = extractProposedChanges(aiResult.reply);
+            return json(
+              {
+                reply: aiResult.reply,
+                provider: 'workers-ai',
+                model: PRIMARY_MODEL,
+                ...(proposedChanges ? { proposedChanges } : {}),
+              },
+              200,
+              request,
+              env,
+              { 'x-assistant-provider': 'workers-ai' },
+            );
+          }
+          lastError = new Error(`empty Workers AI response (${PRIMARY_MODEL})`);
+          console.warn(`Workers AI returned empty response for ${PRIMARY_MODEL}`);
+        } catch (error) {
+          lastError = error;
+          console.warn(`Workers AI unavailable (${PRIMARY_MODEL}): ${error instanceof Error ? error.message : 'unknown error'}`);
+        }
+      }
+
+      // 2. OpenRouter fallback via AI Gateway BYOK (never send an OpenRouter key from the Worker)
+      if (hasOpenRouterFallback) {
+        try {
+          const gatewayUrl = `https://gateway.ai.cloudflare.com/v1/${env.ACCOUNT_ID}/${env.GATEWAY_ID}/openrouter/v1/chat/completions`;
+          const outcome = await tracing.enterSpan('chat', async (chatSpan) => {
+            chatSpan.setAttributes({
+              ...agentIdentity,
+              'gen_ai.operation.name': 'chat',
+              'gen_ai.request.model': FALLBACK_MODEL,
+            });
+            try {
+              const response = await fetch(gatewayUrl, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
-                  Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
-                  'HTTP-Referer': 'https://fire-os-dd6d6.web.app',
-                  'X-Title': 'FIRE OS',
+                  'cf-aig-authorization': `Bearer ${env.CF_AIG_TOKEN}`,
+                  'cf-aig-collect-log-payload': 'false',
+                  'cf-aig-request-timeout': String(GATEWAY_REQUEST_TIMEOUT_MS),
+                  'cf-aig-max-attempts': '1',
                 },
                 body: JSON.stringify({
-                  models: OPENROUTER_MODELS,
+                  model: FALLBACK_MODEL,
                   messages: chatMessages,
                   max_tokens: 2048,
-                  stream: false,
                 }),
                 signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
               });
+              if (response.status === 429) {
+                chatSpan.setStatus({ code: 'error', message: 'OpenRouter rate limited' });
+                return { rateLimited: true as const };
+              }
               if (!response.ok) {
-                throw new Error(`OpenRouter HTTP ${response.status}: ${upstreamErrorMessage(await response.text())}`);
+                throw new Error(`AI Gateway OpenRouter HTTP ${response.status}: ${upstreamErrorMessage(await response.text())}`);
               }
               const r = await response.json() as OpenRouterResult;
               if (typeof r.usage?.prompt_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.input_tokens', r.usage.prompt_tokens);
               if (typeof r.usage?.completion_tokens === 'number') chatSpan.setAttribute('gen_ai.usage.output_tokens', r.usage.completion_tokens);
-              return r;
+              return { rateLimited: false as const, result: r };
             } catch (err) {
               chatSpan.recordException(err);
-              chatSpan.setStatus({ code: 'error', message: 'OpenRouter call failed' });
+              chatSpan.setStatus({ code: 'error', message: 'OpenRouter fallback failed' });
               throw err;
             }
           });
-          const reply = result.choices?.[0]?.message?.content || '';
+          if (outcome.rateLimited) {
+            return json(
+              {
+                error: 'The assistant fallback is temporarily rate-limited. Please try again in a moment — your data is safe and the 7 on-device tools work normally.',
+                provider: 'openrouter',
+              },
+              429,
+              request,
+              env,
+              { 'x-assistant-provider': 'openrouter' },
+            );
+          }
+          const rawReply = outcome.result.choices?.[0]?.message?.content;
+          const reply = typeof rawReply === 'string' ? rawReply.trim() : '';
           if (!reply) {
-            const first = result.choices?.[0];
+            const first = outcome.result.choices?.[0];
             throw new Error(
-              `empty OpenRouter response (served=${result.model ?? '?'}, finish=${first?.finish_reason ?? '?'}, ` +
-              `messageKeys=${first?.message ? Object.keys(first.message).join(',') : 'none'}, usage=${JSON.stringify(result.usage ?? null)})`,
+              `empty OpenRouter response (served=${outcome.result.model ?? '?'}, finish=${first?.finish_reason ?? '?'}, ` +
+              `messageKeys=${first?.message ? Object.keys(first.message).join(',') : 'none'}, usage=${JSON.stringify(outcome.result.usage ?? null)})`,
             );
           }
           const proposedChanges = extractProposedChanges(reply);
-          return json({ reply, ...(proposedChanges ? { proposedChanges } : {}) }, 200, request, env);
+          return json(
+            {
+              reply,
+              provider: 'openrouter',
+              model: outcome.result.model ?? FALLBACK_MODEL,
+              ...(proposedChanges ? { proposedChanges } : {}),
+            },
+            200,
+            request,
+            env,
+            { 'x-assistant-provider': 'openrouter' },
+          );
         } catch (error) {
           lastError = error;
-          console.warn(`OpenRouter unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
+          console.warn(`OpenRouter fallback unavailable: ${error instanceof Error ? error.message : 'unknown error'}`);
         }
       }
 
