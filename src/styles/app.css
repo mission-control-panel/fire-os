@@ -1,5 +1,6 @@
 @import 'tailwindcss';
-/* Inter is linked from src/index.html, not imported here: global.css is
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *, .dark, .dark *));
+/* Fonts are linked from src/index.html, not imported here: global.css is
    loaded first and its own @import invalidates any later stylesheet @import, so
    this one was being dropped from the build. */
 
@@ -10,8 +11,9 @@
    are what Tailwind generates utilities from. Elevation is hairline-first:
    flat surfaces, shadow only on overlays. */
 @theme {
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  /* Monospace retained for IDs and scheme codes; figures use tabular-nums. */
+  --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  /* Monospace for financial metrics, IDs, and scheme codes with tabular-nums. */
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* Semantic colours — light half. Dark half lives in tokens-oklch.css. */

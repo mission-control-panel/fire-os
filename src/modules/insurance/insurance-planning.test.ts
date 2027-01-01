@@ -34,6 +34,7 @@ describe('insurance planning', () => {
       annualIncome: 1_000_000, dependents: 0, outstandingDebt: 0, futureGoalShortfall: 0, accessibleAssets: 0,
       familySize: 1, currentTermCover: 10_000_000, currentHealthCover: 5_000_000,
       policies: [policy({ kind: 'term', coverAmount: 2_000_000 }), policy({ topUpCover: 10_000_000, deductible: 500_000 })],
+      today: new Date('2026-01-01T00:00:00Z'),
     });
     expect(result.currentTermCover).toBe(2_000_000);
     expect(result.currentHealthCover).toBe(2_000_000);

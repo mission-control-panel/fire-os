@@ -6,7 +6,7 @@ compatibility_date = "2026-03-01"
 # Comma-separated CORS allowlist. Must cover every host the UI is served from:
 # firebaseapp.com, web.app, the local dev server, and the Cloudflare Workers domain
 # added when hosting moves off Firebase (see docs/CHANGELOG.md).
-ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173"
+ALLOWED_ORIGIN = "https://fire-os-dd6d6.firebaseapp.com,https://fire-os-dd6d6.web.app,http://localhost:5173,http://127.0.0.1:5173,https://ais-dev-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app,https://ais-pre-zrzz3lmdt4bl4vylyvy626-660741424846.asia-southeast1.run.app"
 # Public Firebase project id; the Worker verifies ID-token issuer/audience against it.
 FIREBASE_PROJECT_ID = "fire-os-dd6d6"
 # OPENROUTER_API_KEY is set as a Worker secret in the Cloudflare dashboard

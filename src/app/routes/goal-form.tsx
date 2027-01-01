@@ -1,7 +1,7 @@
-/** Goal form for the Goals route. Uses the shared UI kit so the field set,
- *  validation and error surfaces match every other migrated route. */
+/** Goal form for the Goals route. */
 import { useState } from 'react';
 import { Button, FieldLabel, Input, Select } from '../ui';
+import { formatCurrency } from '../../lib/formatters';
 import type { Goal, GoalKind, GoalRiskBucket } from '../../types/state';
 
 const KIND_OPTIONS = [
@@ -19,6 +19,12 @@ const RISK_OPTIONS = [
   { value: 'high', label: 'High' },
 ];
 
+export interface LinkableAsset {
+  id: string;
+  label: string;
+  value: number;
+}
+
 export interface GoalFormErrors {
   name?: string;
   targetToday?: string;
@@ -29,10 +35,12 @@ export interface GoalFormErrors {
 
 export function GoalForm({
   initialGoal,
+  linkableAssets = [],
   onSubmit,
   onCancel,
 }: {
   initialGoal?: Partial<Goal>;
+  linkableAssets?: LinkableAsset[];
   onSubmit: (goal: Goal) => void;
   onCancel?: () => void;
 }) {
@@ -41,18 +49,20 @@ export function GoalForm({
   const [kind, setKind] = useState<GoalKind>(initialGoal?.kind ?? 'fi');
   const [targetToday, setTargetToday] = useState(initialGoal?.targetToday?.toString() ?? '');
   const [targetDate, setTargetDate] = useState(initialGoal?.targetDate ?? '');
-  const [monthlyContribution, setMonthlyContribution] = useState(
-    initialGoal?.monthlyContribution?.toString() ?? '',
-  );
+  const [monthlyContribution, setMonthlyContribution] = useState(initialGoal?.monthlyContribution?.toString() ?? '');
   const [priority, setPriority] = useState(initialGoal?.priority?.toString() ?? '1');
   const [riskBucket, setRiskBucket] = useState<GoalRiskBucket>(initialGoal?.riskBucket ?? 'medium');
+  const [linkedAssetIds, setLinkedAssetIds] = useState<string[]>(initialGoal?.linkedAssetIds ?? []);
   const [errors, setErrors] = useState<GoalFormErrors>({});
+
+  const toggleAsset = (assetId: string) => {
+    setLinkedAssetIds((prev) =>
+      prev.includes(assetId) ? prev.filter((item) => item !== assetId) : [...prev, assetId],
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Validate here rather than relying on `required`: a native bubble gives no
-    // persistent inline message, and these fields are the only place a goal's
-    // assumptions are entered.
     const next: GoalFormErrors = {};
     if (!name.trim()) next.name = 'Give the goal a name so you can recognise it later.';
     if (!targetToday || Number(targetToday) <= 10) next.targetToday = 'Enter a target above ₹10.';
@@ -74,7 +84,7 @@ export function GoalForm({
       targetDate,
       monthlyContribution: monthly,
       inflation: 'cpi',
-      linkedAssetIds: initialGoal?.linkedAssetIds ?? [],
+      linkedAssetIds,
       currentAmount: initialGoal?.currentAmount ?? 0,
       priority: Number(priority),
       riskBucket,
@@ -94,12 +104,7 @@ export function GoalForm({
         />
         <div className="flex flex-col gap-1">
           <FieldLabel htmlFor="goal-kind">Goal type</FieldLabel>
-          <Select
-            id="goal-kind"
-            value={kind}
-            onValueChange={(v) => setKind(v as GoalKind)}
-            options={KIND_OPTIONS}
-          />
+          <Select id="goal-kind" value={kind} onValueChange={(v) => setKind(v as GoalKind)} options={KIND_OPTIONS} />
         </div>
         <Input
           label="Target amount (₹)"
@@ -110,15 +115,9 @@ export function GoalForm({
           value={targetToday}
           onChange={(e) => setTargetToday(e.target.value)}
           error={errors.targetToday}
-          hint="In today's rupees, so inflation does not distort the target."
+          hint="In today’s rupees, so inflation does not distort the target."
         />
-        <Input
-          label="Target date"
-          type="month"
-          value={targetDate}
-          onChange={(e) => setTargetDate(e.target.value)}
-          error={errors.targetDate}
-        />
+        <Input label="Target date" type="month" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} error={errors.targetDate} />
         <Input
           label="Monthly contribution (optional)"
           type="number"
@@ -143,19 +142,37 @@ export function GoalForm({
         />
         <div className="flex flex-col gap-1 sm:col-span-2">
           <FieldLabel htmlFor="goal-risk">Risk bucket</FieldLabel>
-          <Select
-            id="goal-risk"
-            value={riskBucket}
-            onValueChange={(v) => setRiskBucket(v as GoalRiskBucket)}
-            options={RISK_OPTIONS}
-          />
+          <Select id="goal-risk" value={riskBucket} onValueChange={(v) => setRiskBucket(v as GoalRiskBucket)} options={RISK_OPTIONS} />
         </div>
       </div>
+
+      {linkableAssets.length > 0 && (
+        <div className="space-y-2 rounded-lg border border-(--color-border) p-3">
+          <p className="text-xs font-medium text-(--color-foreground)">Link holdings to this goal (optional)</p>
+          <div className="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+            {linkableAssets.map((asset) => (
+              <label key={asset.id} className="flex cursor-pointer items-center justify-between gap-2 text-xs">
+                <span className="flex min-w-0 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={linkedAssetIds.includes(asset.id)}
+                    onChange={() => toggleAsset(asset.id)}
+                  />
+                  <span className="truncate text-(--color-foreground)">{asset.label}</span>
+                </span>
+                <span className="shrink-0 font-mono text-(--color-muted-foreground) tabular-nums">
+                  {formatCurrency(asset.value, 0)}
+                </span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <Button type="submit">{initialGoal?.name ? 'Save changes' : 'Create goal'}</Button>
         {onCancel ? (
-          <Button variant="ghost" onClick={onCancel}>
+          <Button type="button" variant="ghost" onClick={onCancel}>
             Cancel
           </Button>
         ) : null}

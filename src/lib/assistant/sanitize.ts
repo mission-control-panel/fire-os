@@ -12,6 +12,7 @@ import type { NiftyData } from '../../types/api';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { projectDefaultRetirement } from '../../modules/retirement/retirement-engine';
 import { portfolioSafetyReport } from '../../modules/financial-safety/safety-engine';
+import { resolveAssumptions } from '../../types/portfolio';
 import { ASSISTANT_TOOL_NAMES, runAssistantTool } from './tools';
 
 export type BalanceRange = '<1L' | '1–5L' | '5–25L' | '25L–1Cr' | '1Cr+';
@@ -184,6 +185,7 @@ export function buildContextSummary(
   const fiTarget = profile.fiTarget ?? 0;
   const monthlyExpenses = profile.monthlyExpenses ?? 0;
   const annualExpenses = monthlyExpenses * 12;
+  const assumptions = resolveAssumptions(profile);
   const retirementProjection = projectDefaultRetirement({
     ...breakdown,
     liabilities: valuation.hasUnknownValues ? 0 : liabilities,
@@ -192,6 +194,9 @@ export function buildContextSummary(
     monthlyContribution: monthlySipContribution,
     taxRate: Math.min(0.99, Math.max(0, (profile.taxSlabRate ?? 0) / 100)),
     dataComplete: !valuation.hasUnknownValues,
+    assumptions,
+    retirementAge: profile.retirementAge ?? undefined,
+    lifeExpectancy: profile.lifeExpectancy ?? undefined,
   });
   const safety = portfolioSafetyReport(state);
   const runway = safety.liquidity.runwayMonths === null

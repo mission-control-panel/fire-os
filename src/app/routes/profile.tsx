@@ -17,7 +17,6 @@ import { buildImportSummary, captureStateSnapshot } from '../../modules/profile/
 import { planCasImport } from '../../modules/profile/cas-import';
 import { buildAiProfileExport } from '../../lib/assistant/ai-export';
 import { fetchLatestIndiaInflation, type IndiaInflation } from '../../modules/api/inflation';
-import { escapeHtml } from '@/lib/sanitize';
 import { usePortfolioSaved } from '../providers';
 import {
   Alert,
@@ -77,25 +76,25 @@ export function ProfileRoute() {
   const [importSummary, setImportSummary] = useState<string>('');
   const [casPassword, setCasPassword] = useState('');
   const [casPasswordError, setCasPasswordError] = useState('');
-  const [mfCentralGuidance, setMfCentralGuidance] = useState('');
+  const [, setMfCentralVersion] = useState(0);
   const [saveCloudHint, setSaveCloudHint] = useState(false);
   const [backupReminder, setBackupReminder] = useState('');
   const [completeness, setCompleteness] = useState(0);
   const [editingOtherHoldingIndices, setEditingOtherHoldingIndices] = useState<Set<number>>(new Set());
   const [editingLiabilityIndices, setEditingLiabilityIndices] = useState<Set<number>>(new Set());
-  const [debounceTimer, setDebounceTimer] = useState<ReturnType<typeof setTimeout> | null>(null);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [indiaCpi, setIndiaCpi] = useState<IndiaInflation | null>(null);
   const [cpiFetchFailed, setCpiFetchFailed] = useState(false);
   const contextRef = useRef(createFeatureContext(state));
 
-  // Debounced save
+  // Debounced save with Firestore sync enabled when authenticated
   const debouncedSave = () => {
-    if (debounceTimer) clearTimeout(debounceTimer);
-    const timer = setTimeout(() => {
-      persistPortfolioState(state, { sync: false });
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => {
+      persistPortfolioState(state);
       setCompleteness(calculateProfileCompleteness(state));
+      debounceTimerRef.current = null;
     }, DEBOUNCE_MS);
-    setDebounceTimer(timer);
   };
 
   // Initialize
@@ -107,7 +106,10 @@ export function ProfileRoute() {
     updateMfCentralGuidance();
     updateBackupReminder();
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        persistPortfolioState(state);
+      }
     };
   }, []);
 
@@ -121,17 +123,7 @@ export function ProfileRoute() {
   }
 
   function updateMfCentralGuidance() {
-    const lastImport = state.casImports?.[0];
-    let guidance = `<p><strong>Refresh holdings:</strong> ${MF_CENTRAL_STEPS.join(' ')} Sign in only on MF Central — never enter MF Central credentials or OTPs here. The PDF is parsed in this browser and never uploaded.</p>`;
-    if (lastImport) {
-      guidance += `<p id="cas-last-import">Last CAS import: statement as on ${escapeHtml(lastImport.asOnDate)} (${escapeHtml(lastImport.kind)}), imported ${new Date(lastImport.importedAt).toLocaleString()} — ${lastImport.holdingCount} holdings.</p>`;
-      if (state.casImports?.length) {
-        guidance += `<p>Import history: ${state.casImports.slice(0, 5).map((r) => `${escapeHtml(r.asOnDate || 'unknown date')} (${escapeHtml(r.kind)}, ${r.added} added/${r.updated} updated)`).join('; ')}</p>`;
-      }
-    } else {
-      guidance += '<p id="cas-last-import">No CAS import yet.</p>';
-    }
-    setMfCentralGuidance(guidance);
+    setMfCentralVersion((v) => v + 1);
   }
 
   function updateBackupReminder() {
@@ -492,7 +484,7 @@ export function ProfileRoute() {
   const handleUndo = () => {
     try {
       undoLastSavedPortfolioChange(state);
-      persistPortfolioState(state, { sync: false });
+      persistPortfolioState(state);
       showToast('Last change undone', 3000, 'success');
     } catch (error) {
       showToast('Undo failed: ' + (error instanceof Error ? error.message : 'Unknown error'), 5000, 'error');
@@ -552,25 +544,55 @@ export function ProfileRoute() {
 
   return (
     <div className="profile-container">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+      <div className="mb-6 flex flex-col gap-3">
         <div>
-          <h1 className="text-[28px] leading-tight font-bold tracking-tight text-(--color-foreground)">Portfolio Profile</h1>
-          <p className="mt-1 text-sm text-(--color-muted-foreground)">Manage your portfolio profile, holdings, and data.</p>
+          <h1 className="font-(--font-display) text-[28px] leading-tight font-bold tracking-tight text-(--color-foreground)">
+            Portfolio Profile
+          </h1>
+          <p className="mt-1 text-sm text-(--color-muted-foreground)">
+            Manage your portfolio profile, holdings, and data.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            id="mf-central-refresh-btn"
+            href={MF_CENTRAL_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-(--color-border) bg-transparent px-4 py-2 text-sm font-medium text-(--color-foreground) transition-colors duration-150 hover:border-(--color-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring) motion-reduce:transition-none"
+          >
+            <ArrowClockwise className="h-4 w-4" /> Refresh via MF Central
+          </a>
+          <Button id="import-pdf-btn" variant="primary" onClick={() => document.getElementById('pdf-input')?.click()}>
+            <FilePdf className="mr-1 h-4 w-4" /> Import CAS PDF
+          </Button>
+        </div>
+
+        <div id="mf-central-guidance" className="space-y-1 rounded-lg border border-(--color-border) bg-(--color-surface-raised) p-3 text-xs text-(--color-muted-foreground)">
+          <p>
+            <strong className="text-(--color-foreground)">Refresh holdings:</strong> {MF_CENTRAL_STEPS.join(' ')}{' '}
+            Sign in only on MF Central — never enter MF Central credentials or OTPs here. The PDF is parsed in this browser and never uploaded.
+          </p>
+          {state.casImports?.[0] ? (
+            <>
+              <p id="cas-last-import">
+                Last CAS import: statement as on {state.casImports[0].asOnDate} ({state.casImports[0].kind}), imported{' '}
+                {new Date(state.casImports[0].importedAt).toLocaleString()} — {state.casImports[0].holdingCount} holdings.
+              </p>
+              <p>
+                Import history:{' '}
+                {state.casImports
+                  .slice(0, 5)
+                  .map((r) => `${r.asOnDate || 'unknown date'} (${r.kind}, ${r.added} added/${r.updated} updated)`)
+                  .join('; ')}
+              </p>
+            </>
+          ) : (
+            <p id="cas-last-import">No CAS import yet.</p>
+          )}
         </div>
       </div>
-
-      {/* MF Central refresh button - always visible outside tabs */}
-      <a id="mf-central-refresh-btn" href={MF_CENTRAL_URL} target="_blank" rel="noopener noreferrer" className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md border border-(--color-border) bg-transparent px-4 py-2 text-sm font-medium text-(--color-foreground) transition-colors duration-150 motion-reduce:transition-none hover:border-(--color-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)">
-        <ArrowClockwise className="h-4 w-4" /> Refresh via MF Central
-      </a>
-
-      {/* MF Central guidance - always visible outside tabs */}
-      <div id="mf-central-guidance" dangerouslySetInnerHTML={{ __html: mfCentralGuidance }} />
-
-      {/* CAS PDF import button - always visible outside tabs */}
-      <Button id="import-pdf-btn" variant="primary" onClick={() => document.getElementById('pdf-input')?.click()}>
-        <FilePdf className="h-4 w-4 mr-1" /> Import CAS PDF
-      </Button>
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="mb-6">
         <TabsList>
@@ -633,7 +655,7 @@ export function ProfileRoute() {
                     <button type="button" className="underline underline-offset-2" onClick={() => handlePersonalChange('assumptionInflation', indiaCpi.ratePercent)}>Use this</button>
                   </p>
                 ) : cpiFetchFailed ? (
-                  <p id="inflation-cpi-hint" className="text-xs text-(--color-muted-foreground)">Couldn&apos;t fetch live CPI — enter your own assumption.</p>
+                  <p id="inflation-cpi-hint" className="text-xs text-(--color-muted-foreground)">Couldn’t fetch live CPI — enter your own assumption.</p>
                 ) : (
                   <button type="button" id="inflation-cpi-btn" className="self-start text-xs text-(--color-primary) underline underline-offset-2" onClick={async () => { const cpi = await fetchLatestIndiaInflation(); if (cpi) setIndiaCpi(cpi); else setCpiFetchFailed(true); }}>
                     Fetch latest India CPI

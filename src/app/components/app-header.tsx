@@ -1,54 +1,70 @@
+import { useLocation } from 'react-router-dom';
 import { AuthButton } from './auth-button';
 import { ThemeToggle } from './theme-toggle';
-import { activeScopeStore } from '../../core/stores';
+import { activeScopeStore, authAuthenticatedStore, syncStatusStore } from '../../core/stores';
 import { useStore } from '../hooks/use-store';
+import { metaForPath } from '../routes/route-meta';
 
-/**
- * Understated status pill shown only in guest mode: changes stay in this
- * browser, no cloud sync. Replaces the full-width guest-mode banner.
- */
-function GuestPill() {
+function GuestNotice() {
   const scope = useStore(activeScopeStore);
-  if (scope !== 'local') return null;
+  const authenticated = useStore(authAuthenticatedStore);
+  const syncStatus = useStore(syncStatusStore);
+  if (scope === 'cloud') return null;
+  if (authenticated) {
+    const label = syncStatus === 'error' ? 'Signed in · sync unavailable' : 'Signed in · syncing';
+    return (
+      <span
+        role="status"
+        aria-label={label}
+        className="hidden shrink-0 text-xs font-medium whitespace-nowrap text-(--status-warn-text) sm:inline"
+      >
+        {label}
+      </span>
+    );
+  }
   return (
     <span
       role="status"
       aria-label="Guest mode — changes saved in this browser only"
-      className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] font-medium
-                 bg-(--status-warn-bg) text-(--status-warn-text)
-                 border border-(--color-border)/50"
+      className="hidden shrink-0 text-xs font-medium whitespace-nowrap text-(--status-warn-text) sm:inline"
     >
-      <span aria-hidden="true" className="h-3 w-3 rounded-full bg-current opacity-60" />
-      Guest
+      Guest mode
     </span>
   );
 }
 
 /**
- * App header: brand, auth control, theme toggle, and session status pill.
- *
- * The auth control keeps `#logout-btn`; `AuthSessionController` drives its label
- * and visibility. See components/auth-button.tsx.
+ * App header: compact 3-zone top bar (brand · active view · account & theme).
  */
 export function AppHeader() {
+  const location = useLocation();
+  const routeTitle = metaForPath(location.pathname).title.split('—')[0].trim();
+
   return (
-    <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-(--color-border) bg-(--color-background)/85 px-4 py-3 backdrop-blur-md lg:px-8">
-      <span className="flex items-baseline gap-2.5">
+    <header className="sticky top-0 z-40 grid h-14 grid-cols-[auto_1fr_auto] items-center gap-4 border-b border-(--color-border) bg-(--color-background)/90 px-4 backdrop-blur-md lg:px-6">
+      <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
         <span
           aria-hidden="true"
-          className="grid h-7 w-7 translate-y-1 place-items-center rounded-md bg-(--color-primary) text-[13px] font-extrabold text-(--color-on-primary)"
+          className="grid h-7 w-7 place-items-center rounded-md bg-(--color-primary) font-(--font-display) text-[13px] font-bold text-(--color-on-primary)"
         >
           F
         </span>
-        <span className="text-[15px] font-bold tracking-tight">FIRE OS</span>
-        <span className="hidden text-xs font-medium text-(--color-muted-foreground) md:block">
-          Financial independence, planned.
+        <span className="font-(--font-display) text-[15px] font-bold tracking-tight whitespace-nowrap text-(--color-foreground)">
+          FIRE OS
         </span>
-      </span>
-      <div className="flex items-center gap-2 sm:gap-3">
+      </div>
+
+      <div className="hidden min-w-0 items-center justify-center sm:flex">
+        <span className="truncate font-(--font-display) text-sm font-medium text-(--color-muted-foreground)">
+          {routeTitle}
+        </span>
+      </div>
+      <div className="sm:hidden" aria-hidden="true" />
+
+      <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap sm:gap-3">
+        <GuestNotice />
         <AuthButton />
         <ThemeToggle />
-        <GuestPill />
       </div>
     </header>
   );

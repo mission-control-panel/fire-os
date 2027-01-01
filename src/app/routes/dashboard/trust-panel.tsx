@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Data-trust panel and crash-alert banner.
  *
  * The status labels are driven by the reactive stores (`useStore`), so they
@@ -11,6 +11,7 @@ import { Alert, Button } from '../../ui';
 import { useStore } from '../../hooks/use-store';
 import {
   activeScopeStore,
+  authAuthenticatedStore,
   crashAlertStore,
   marketRefreshStatusStore,
   syncStatusStore,
@@ -158,6 +159,7 @@ export function DataTrustPanel({ state }: { state: FireOSState }) {
   const sync = useStore(syncStatusStore);
   const market = useStore(marketRefreshStatusStore);
   const scope = useStore(activeScopeStore);
+  const authenticated = useStore(authAuthenticatedStore);
   const [refreshing, setRefreshing] = useState(false);
   const staleLabels = staleSourceLabels(state);
   const staleCount = staleLabels.length;
@@ -166,12 +168,13 @@ export function DataTrustPanel({ state }: { state: FireOSState }) {
   const valuationNeedsAttention = hasUncertainFundValuation(state, valuation);
   const savedLabel = state._lastSavedAt ? `Last saved ${new Date(state._lastSavedAt).toLocaleString()}` : 'Not saved yet';
   const valuationRefreshNeeded = staleCount > 0 || valuationNeedsAttention;
+  const scopeLabel = scope === 'local' && authenticated ? 'Signed in (local fallback)' : SCOPE_LABELS[scope];
   const onRefresh = () => { setRefreshing(true); void refreshStaleData().finally(() => setRefreshing(false)); };
   return (
     <section aria-label="Data quality and sync status" className="flex flex-col gap-2">
       <TrustSummary staleCount={staleCount} completeness={completeness} market={market} valuationNeedsAttention={valuationNeedsAttention} sync={sync} scope={scope} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-(--color-muted-foreground)">
-        <span><strong id="scope-mode-label" className="font-semibold text-(--color-foreground)">{SCOPE_LABELS[scope]}</strong> • {savedLabel}</span>
+        <span><strong id="scope-mode-label" className="font-semibold text-(--color-foreground)">{scopeLabel}</strong> • {savedLabel}</span>
         <span id="sync-status-value">{syncStatusLabel(sync, scope)}</span>
         <span id="market-refresh-value">{MARKET_REFRESH_LABELS[market]}</span>
         <span>{completeness}% complete</span>

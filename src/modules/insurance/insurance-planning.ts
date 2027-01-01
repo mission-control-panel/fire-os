@@ -1,5 +1,6 @@
 import type { FireOSState, InsurancePolicy, InsurancePolicyKind } from '../../types/state';
 import { allocateGoalAssets, planGoal } from '../plan/goal-planning';
+import { rdCurrentValue } from '../deposits/deposit-engine';
 
 export type PolicyLifecycle = 'active' | 'expiring-soon' | 'expired' | 'no-expiry' | 'unknown';
 
@@ -145,11 +146,21 @@ export function goalShortfallForInsurance(state: FireOSState): number | null {
   Object.entries(state.sip).forEach(([id, holding]) => add('sip', id, holding.units * navValue(holding.schemeCode)));
   Object.entries(state.mf).forEach(([id, holding]) => add('mf', id, holding.units * navValue(holding.schemeCode)));
   Object.entries(state.fd).forEach(([id, holding]) => add('fd', id, holding.amount));
+  Object.entries(state.rd ?? {}).forEach(([id, holding]) => add('rd', id, rdCurrentValue(holding)));
   Object.entries(state.epf).forEach(([id, holding]) => add('epf', id, holding.amount));
   Object.entries(state.esop).forEach(([id, holding]) => add('esop', id, holding.amount));
   Object.entries(state.bonds).forEach(([id, holding]) => add('bonds', id, holding.amount));
   Object.entries(state.demat).forEach(([id, holding]) => add('demat', id, holding.currentValue));
   Object.entries(state.otherHoldings).forEach(([id, holding]) => add('other', id, holding.amount));
+  (state.gold?.sgb ?? []).forEach((g, idx) =>
+    add('gold', g.tranche || `sgb-${idx}`, (g.grams || 0) * (g.purchasePricePerGram || 0)),
+  );
+  (state.gold?.physical ?? []).forEach((g, idx) =>
+    add('gold', g.label || `phys-${idx}`, g.purchasePrice ?? 0),
+  );
+  Object.entries(state.govSchemes ?? {}).forEach(([id, holding]) => add('gov', id, holding.balance ?? 0));
+  Object.entries(state.retirementAccounts ?? {}).forEach(([id, holding]) => add('ret', id, holding.balance ?? 0));
+  Object.entries(state.realty ?? {}).forEach(([id, holding]) => add('realty', id, holding.currentValue ?? 0));
   for (const goal of state.goals ?? []) {
     for (const rawAssetId of goal.linkedAssetIds) {
       const exact = values[rawAssetId];

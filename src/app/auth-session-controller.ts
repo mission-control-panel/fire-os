@@ -12,7 +12,7 @@ const logger = getLogger();
 import { applyPersistedState } from '../types/state';
 import { applyEnvelopeToState, buildEnvelopeFromState, mergeEnvelopes } from '../lib/merge';
 import { persistPortfolioState } from '../lib/storage';
-import { sessionReadyStore, syncStatusStore } from '../core/stores';
+import { authAuthenticatedStore, sessionReadyStore, syncStatusStore } from '../core/stores';
 import { SyncCoordinator } from '../lib/syncCoordinator';
 import type { CrashAlert } from '../modules/api/nifty-monitor';
 
@@ -107,8 +107,7 @@ export class AuthSessionController {
     this.authPromptRequested = true;
     await this.dependencies.portfolioSession.teardown();
     this.dependencies.showAuthScreen();
-    const logoutButton = document.getElementById('logout-btn');
-    if (logoutButton) logoutButton.style.display = 'none';
+    this.syncAuthControl();
   }
 
   async signOut(): Promise<void> {
@@ -126,13 +125,10 @@ export class AuthSessionController {
     if (cachedState) applyPersistedState(this.dependencies.state, cachedState);
     this.dependencies.state.currentUser = null;
     this.guestSessionActive = true;
+    authAuthenticatedStore.set(false);
 
     this.dependencies.hideAuthScreen();
-    const logoutButton = document.getElementById('logout-btn');
-    if (logoutButton) {
-      logoutButton.textContent = 'Sign in';
-      logoutButton.style.display = 'block';
-    }
+    this.syncAuthControl();
 
     const saveCloudButton = document.getElementById('save-cloud-btn') as HTMLButtonElement | null;
     if (saveCloudButton) {
@@ -167,15 +163,15 @@ export class AuthSessionController {
     if (user) {
       this.guestSessionActive = false;
       this.authPromptRequested = false;
+      authAuthenticatedStore.set(true);
       this.dependencies.configureStorageScope(user.uid);
       const scopedState = this.dependencies.loadData();
       if (scopedState) applyPersistedState(state, scopedState);
       state.currentUser = user;
-      const logoutButton = document.getElementById('logout-btn');
-      if (logoutButton) logoutButton.style.display = 'block';
+      this.syncAuthControl();
 
-      await this.loadAuthenticatedPortfolio(user, session);
-      this.setCloudSaveEnabled(true);
+      const cloudReady = await this.loadAuthenticatedPortfolio(user, session);
+      this.setCloudSaveEnabled(cloudReady);
       this.startNiftyMonitor(session);
     } else {
       if (!this.authPromptRequested) {
@@ -184,15 +180,15 @@ export class AuthSessionController {
       }
 
       this.guestSessionActive = false;
+      authAuthenticatedStore.set(false);
       state.currentUser = null;
       this.dependencies.showAuthScreen();
-      const logoutButton = document.getElementById('logout-btn');
-      if (logoutButton) logoutButton.style.display = 'none';
+      this.syncAuthControl();
       this.setCloudSaveEnabled(false);
     }
   }
 
-  private async loadAuthenticatedPortfolio(user: User, session: AuthSession): Promise<void> {
+  private async loadAuthenticatedPortfolio(user: User, session: AuthSession): Promise<boolean> {
     const { authCoordinator, portfolioSession, state } = this.dependencies;
     try {
       await this.dependencies.initFirestore(this.dependencies.firebaseConfig);
@@ -204,7 +200,7 @@ export class AuthSessionController {
           )
         : null;
       const remoteEnvelope = await this.dependencies.loadPortfolio(user.uid);
-      if (!authCoordinator.isCurrent(session)) return;
+      if (!authCoordinator.isCurrent(session)) return false;
 
       const merged = remoteEnvelope && localEnvelope
         ? mergeEnvelopes(localEnvelope, remoteEnvelope)
@@ -259,9 +255,12 @@ export class AuthSessionController {
         this.dependencies.renderProfile(profileTab, this.dependencies.context);
       }
       this.dependencies.checkDailyTasks(state);
+      return true;
     } catch (error) {
-      console.warn('[Auth] Failed to load from Firebase:', error);
+      console.error('[Auth] Failed to load from Firebase:', error);
+      syncStatusStore.set('error');
       this.dependencies.hideAuthScreen();
+      return false;
     }
   }
 

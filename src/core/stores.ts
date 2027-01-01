@@ -38,6 +38,13 @@ export type MarketRefreshStatus = 'idle' | 'refreshing' | 'success' | 'error';
 
 export const activeScopeStore = atom<ActiveScopeStatus>('local');
 
+/**
+ * True when Firebase Auth has an active signed-in user (identity-neutral: no
+ * uid or email is stored here). Distinguishes a signed-in user whose Firestore
+ * sync is still connecting or failed from a genuine guest session.
+ */
+export const authAuthenticatedStore = atom<boolean>(false);
+
 export const marketRefreshStatusStore = atom<MarketRefreshStatus>('idle');
 
 /**
@@ -70,4 +77,5 @@ export function resetScopeStatuses(): void {
   syncStatusStore.set('idle');
   marketRefreshStatusStore.set('idle');
   activeScopeStore.set('local');
+  authAuthenticatedStore.set(false);
 }

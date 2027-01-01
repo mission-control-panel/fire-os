@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { MoonIcon, SunIcon } from '@phosphor-icons/react';
 
 const STORAGE_KEY = 'fire-os-theme';
 type Theme = 'light' | 'dark';
@@ -15,10 +16,6 @@ function readStoredTheme(): Theme | null {
  * `@media (prefers-color-scheme)` rule decides, which is the spec's
  * system-default behaviour. An explicit choice is persisted under
  * `fire-os-theme` and always wins over the system preference.
- *
- * Mounted above the router outlet so the override survives navigation.
- * `#theme-toggle` keeps its id, and `themeChanged` is still dispatched on change
- * because `modules/dashboard` listens for it to re-theme its charts.
  */
 export function ThemeToggle() {
   const [theme, setTheme] = useState<Theme | null>(readStoredTheme);
@@ -28,8 +25,6 @@ export function ThemeToggle() {
     if (theme) {
       root.dataset.theme = theme;
     } else {
-      // No stored preference: leave the attribute unset so the CSS
-      // `@media (prefers-color-scheme)` rule stays authoritative.
       delete root.dataset.theme;
     }
   }, [theme]);
@@ -51,13 +46,12 @@ export function ThemeToggle() {
       id="theme-toggle"
       role="switch"
       aria-checked={isDark}
-      aria-label="Toggle dark mode"
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
       onClick={() => apply(isDark ? 'light' : 'dark')}
-      className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-(--color-border) bg-transparent px-3 py-1.5 text-sm font-medium transition-colors duration-150 motion-reduce:transition-none hover:border-(--color-foreground)
-                 focus-visible:outline-2 focus-visible:outline-offset-2
-                 focus-visible:outline-(--color-secondary)"
+      className="inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-(--color-border) bg-transparent px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-(--color-foreground) transition-colors duration-150 hover:bg-(--color-surface-raised) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-secondary) motion-reduce:transition-none"
     >
-      {isDark ? 'Dark' : 'Light'}
+      {isDark ? <MoonIcon aria-hidden size={14} /> : <SunIcon aria-hidden size={14} />}
+      <span>{isDark ? 'Dark' : 'Light'}</span>
     </button>
   );
 }

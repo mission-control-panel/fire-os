@@ -7,8 +7,8 @@
  * same portfolio repository, so a save re-renders every `usePortfolioSaved`
  * consumer without an imperative repaint.
  */
-import { useState } from 'react';
-import { Button, Card, CardTitle, Dialog, FieldLabel, Input } from '../../ui';
+import { useEffect, useState } from 'react';
+import { Button, Card, CardTitle, Dialog, FieldLabel, Input, Select, SelectItem } from '../../ui';
 import { formatCurrency, localISODate, localISOMonth } from '../../../lib/formatters';
 import { addExpense, budgetVsActual, calculateExpenseRate, DEFAULT_EXPENSE_CATEGORIES, expenseByCategory, type Expense } from '../../../modules/trackers/expense-tracker';
 import { analyticsHoldingsFromState, diversificationScore, fundVerdicts } from '../../../modules/analytics/verdicts';
@@ -34,7 +34,7 @@ function StatRow({ label, value, valueClass }: { label: string; value: string; v
 /** Annual income vs expenses with savings rate; parity with the legacy card. */
 export function CashflowSummary({ state }: { state: FireOSState }) {
   const annualIncome = (state.profile.monthlyIncome || 0) * 12;
-  const monthlyExpenses = (state.profile.monthlyExpenses || 0) * 12;
+  const annualExpenses = (state.profile.monthlyExpenses || 0) * 12;
 
   if (!annualIncome) {
     return (
@@ -46,18 +46,18 @@ export function CashflowSummary({ state }: { state: FireOSState }) {
     );
   }
 
-  const surplus = annualIncome - monthlyExpenses;
+  const surplus = annualIncome - annualExpenses;
   const savingsRate = annualIncome > 0 ? (surplus / annualIncome) * 100 : 0;
 
   return (
     <Card className="flex flex-col gap-2">
       <CardTitle>Annual Cashflow</CardTitle>
       <StatRow label="Income (post-tax estimate)" value={formatCurrency(annualIncome, 0)} />
-      <StatRow label="Expenses" value={formatCurrency(monthlyExpenses, 0)} />
+      <StatRow label="Expenses" value={formatCurrency(annualExpenses, 0)} />
       <StatRow
         label="Surplus"
         value={formatCurrency(surplus, 0)}
-        valueClass={surplus >= 0 ? 'text-(--color-accent)' : 'text-(--color-destructive)'}
+        valueClass={surplus >= 0 ? 'font-mono tabular-nums text-(--color-status-positive)' : 'font-mono tabular-nums text-(--color-status-danger)'}
       />
       <StatRow label="Savings Rate" value={`${savingsRate.toFixed(0)}%`} />
     </Card>
@@ -130,24 +130,39 @@ export function FundVerdictsCard({ state }: { state: FireOSState }) {
   );
 }
 
-/** Monthly-baseline dip banner (persisted baseline in localStorage, read-only display). */
+/** Monthly-baseline dip banner (reads/writes localStorage safely inside useEffect). */
 export function DipAlertBanner({ state }: { state: FireOSState }) {
   const level = state.niftyData?.level ?? state.niftyHigh ?? 0;
-  if (!level || level <= 0) return null;
-  let stored: { price: number; month: string } | null = null;
-  try {
-    const raw = localStorage.getItem('fire-os:nifty-month-baseline');
-    if (raw) stored = JSON.parse(raw) as { price: number; month: string };
-  } catch { stored = null; }
-  const { alert, nextStored } = evaluateDip(stored, level);
-  try { localStorage.setItem('fire-os:nifty-month-baseline', JSON.stringify(nextStored)); } catch { /* storage unavailable */ }
-  if (!alert || alert.dipPercent < 3) return null;
+  const [alert, setAlert] = useState<{ dipPercent: number; baseline: number; current: number } | null>(null);
+
+  useEffect(() => {
+    if (!level || level <= 0) {
+      setAlert(null);
+      return;
+    }
+    let stored: { price: number; month: string } | null = null;
+    try {
+      const raw = localStorage.getItem('fire-os:nifty-month-baseline');
+      if (raw) stored = JSON.parse(raw) as { price: number; month: string };
+    } catch {
+      stored = null;
+    }
+    const result = evaluateDip(stored, level);
+    try {
+      localStorage.setItem('fire-os:nifty-month-baseline', JSON.stringify(result.nextStored));
+    } catch {
+      // storage unavailable
+    }
+    setAlert(result.alert && result.alert.dipPercent >= 3 ? result.alert : null);
+  }, [level]);
+
+  if (!alert) return null;
   return (
     <Card className="flex flex-col gap-1">
       <CardTitle>Nifty dip this month</CardTitle>
       <p className="text-sm text-(--color-muted-foreground)">
-        Down {alert.dipPercent.toFixed(1)}% from this month&apos;s first level ({formatCurrency(alert.baseline, 0)} → {formatCurrency(alert.current, 0)}).
-        Consider your crash-protocol deployment levels in Calculators before acting.
+        Down {alert.dipPercent.toFixed(1)}% from this month’s first level ({formatCurrency(alert.baseline, 0)} →{' '}
+        {formatCurrency(alert.current, 0)}). Review your crash-protocol deployment levels in Calculators before acting.
       </p>
     </Card>
   );
@@ -244,20 +259,31 @@ export function ExpenseTracker({ state }: { state: FireOSState }) {
           {byCategory.map((row) => (
             <StatRow key={row.category} label={row.category} value={formatCurrency(row.total, 0)} />
           ))}
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 pt-1">
             <FieldLabel htmlFor="expense-filter">Filter by category</FieldLabel>
-            <select
-              id="expense-filter"
-              value={filterCategory}
-              onChange={(event) => setFilterCategory(event.target.value)}
-              className="w-full cursor-pointer rounded-md border border-(--color-border) bg-(--color-surface) px-3 py-2 text-sm text-(--color-foreground) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-ring)"
-            >
-              <option value="all">All categories ({visible.length})</option>
+            <Select id="expense-filter" value={filterCategory} onValueChange={setFilterCategory} aria-label="Filter expenses by category">
+              <SelectItem value="all">All categories ({expenses.length})</SelectItem>
               {categories.map((option) => (
-                <option key={option} value={option}>{option}</option>
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
               ))}
-            </select>
+            </Select>
           </div>
+          {visible.length > 0 && (
+            <ul className="mt-2 divide-y divide-(--color-border) rounded-md border border-(--color-border)">
+              {visible.slice(-5).reverse().map((exp, idx) => (
+                <li key={`${exp.date}-${exp.category}-${idx}`} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
+                  <span className="truncate text-(--color-foreground)">
+                    {exp.category} <span className="text-(--color-muted-foreground)">· {exp.date}</span>
+                  </span>
+                  <span className="shrink-0 font-mono font-medium tabular-nums text-(--color-foreground)">
+                    {formatCurrency(exp.amount, 0)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
       <Button id="add-expense-btn" variant="primary" onClick={() => setOpen(true)}>

@@ -250,6 +250,7 @@ async function handleLoginSubmit(e: Event): Promise<void> {
     // Auth listener in main.ts will handle redirect
   } catch (error: any) {
     displayLoginFormError(error.message || 'Login failed. Please try again.');
+  } finally {
     setButtonLoading(false, 'login');
   }
 }
@@ -283,6 +284,7 @@ async function handleSignupSubmit(e: Event): Promise<void> {
     // Success is indicated by hideAuthScreen() call in main.ts
   } catch (error: any) {
     displaySignupFormError(error.message || 'Signup failed. Please try again.');
+  } finally {
     setButtonLoading(false, 'signup');
   }
 }
@@ -297,6 +299,7 @@ async function handleGoogleLogin(): Promise<void> {
     await loginWithGoogle();
   } catch (error: any) {
     showErrorModal('Google sign-in failed', error.message || 'Unable to sign in with Google. Please try again.');
+  } finally {
     googleButtons.forEach((button) => {
       button.disabled = false;
       button.classList.remove('loading');

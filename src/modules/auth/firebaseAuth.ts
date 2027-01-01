@@ -41,13 +41,23 @@ const firebaseErrorMessages: Record<string, string> = {
   'auth/invalid-email': 'Invalid email address.',
   'auth/email-already-in-use': 'This email is already registered.',
   'auth/weak-password': 'Password should be at least 6 characters.',
-  'auth/operation-not-allowed': 'Email/password authentication is not enabled.',
+  'auth/operation-not-allowed': 'This sign-in method is not enabled in Firebase Authentication.',
   'auth/user-disabled': 'This account has been disabled.',
   'auth/too-many-requests': 'Too many failed login attempts. Please try again later.',
   'auth/invalid-credential': 'Invalid email or password.',
   'auth/popup-closed-by-user': 'Google sign-in was cancelled.',
+  'auth/cancelled-popup-request': 'Google sign-in was cancelled because another sign-in popup was opened.',
   'auth/popup-blocked': 'Your browser blocked the Google sign-in popup. Allow popups and try again.',
-  'auth/unauthorized-domain': 'This domain is not authorized in Firebase Authentication.',
+  'auth/unauthorized-domain':
+    'This domain is not authorized in Firebase Authentication. Add it under Authentication → Settings → Authorized domains.',
+  'auth/operation-not-supported-in-this-environment':
+    'Google sign-in popup is not supported in this embedded preview context. Open the app in a new tab or use the deployed URL.',
+  'auth/web-storage-unsupported':
+    'Browser storage is disabled or blocked in this preview context. Allow cookies/storage or open the app in a new tab.',
+  'auth/network-request-failed': 'Network error while contacting Firebase Authentication. Please try again.',
+  'auth/configuration-not-found': 'Firebase Authentication is not configured for this project.',
+  'auth/internal-error':
+    'Firebase Authentication hit an internal error. Try opening the preview in a new tab and verify Google sign-in is enabled.',
   'auth/account-exists-with-different-credential': 'An account already exists with a different sign-in method.',
   // Thrown by requireAuth() when VITE_FIREBASE_* is absent or partial. Without this
   // entry it fell through to the generic fallback, which told users to retry a
@@ -60,6 +70,9 @@ const firebaseErrorMessages: Record<string, string> = {
  * Convert Firebase error code to user-friendly message
  */
 function getFirebaseErrorMessage(errorCode: string): string {
+  if (errorCode === 'auth/unauthorized-domain' && typeof window !== 'undefined' && window.location?.hostname) {
+    return `Domain "${window.location.hostname}" is not authorized in Firebase Authentication. Add it under Authentication → Settings → Authorized domains.`;
+  }
   return firebaseErrorMessages[errorCode] || 'An authentication error occurred. Please try again.';
 }
 
@@ -98,7 +111,11 @@ export async function loginWithGoogle(): Promise<void> {
   try {
     await signInWithPopup(requireAuth(), new GoogleAuthProvider());
   } catch (error: any) {
-    throw new Error(getFirebaseErrorMessage(error.code || 'unknown'));
+    const errorCode = error?.code || 'unknown';
+    const message = getFirebaseErrorMessage(errorCode);
+    const known = errorCode in firebaseErrorMessages;
+    logger.warn(`Google sign-in failed (${errorCode}):`, error?.message);
+    throw new Error(known || errorCode === 'unknown' ? message : `${message} (${errorCode})`);
   }
 }
 

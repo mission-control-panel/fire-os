@@ -81,6 +81,7 @@ export async function queryAssistant(
       signal: controller.signal,
     });
 
+    const contentType = resp.headers?.get?.('content-type') ?? '';
     const data: unknown = await resp.json().catch(() => ({}));
     const rec = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
 
@@ -88,6 +89,13 @@ export async function queryAssistant(
       throw new AssistantRequestError(
         typeof rec.error === 'string' ? rec.error : `Request failed (${resp.status})`,
         resp.status
+      );
+    }
+
+    if (contentType && !contentType.includes('application/json')) {
+      throw new AssistantRequestError(
+        'Assistant API endpoint did not return JSON. Check VITE_ASSISTANT_API_URL.',
+        502
       );
     }
 

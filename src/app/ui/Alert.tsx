@@ -1,39 +1,41 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, ComponentType } from 'react';
+import {
+  CheckCircleIcon,
+  InfoIcon,
+  WarningCircleIcon,
+  WarningIcon,
+} from '@phosphor-icons/react';
 import { cn } from './cn';
-
-/**
- * Inline alert per docs/UI-UX.md §4.7:
- *   - Same surface and border as cards, with a coloured left edge
- *   - Status colour always paired with an icon and text — colour never the only signal
- *   - One error style per screen; never stack inline message, toast, and banner
- */
 
 export type AlertType = 'success' | 'warning' | 'error' | 'info' | 'neutral';
 
-const TYPE_STYLES: Record<AlertType, { border: string; icon: string; text: string }> = {
+const TYPE_STYLES: Record<
+  AlertType,
+  { surface: string; icon: ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>; text: string }
+> = {
   success: {
-    border: 'border-l-4 border-(--color-status-positive)',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
+    surface: 'border-(--color-status-positive)/30 bg-(--color-status-positive)/8',
+    icon: CheckCircleIcon,
     text: 'text-(--color-status-positive)',
   },
   warning: {
-    border: 'border-l-4 border-(--color-status-warning)',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v4"/><path d="M12 8h.01"/></svg>',
+    surface: 'border-(--color-status-warning)/30 bg-(--color-status-warning)/8',
+    icon: WarningIcon,
     text: 'text-(--color-status-warning)',
   },
   error: {
-    border: 'border-l-4 border-(--color-status-danger)',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M18 6 6 18"/><path d="M6 6l12 12"/></svg>',
+    surface: 'border-(--color-status-danger)/30 bg-(--color-status-danger)/8',
+    icon: WarningCircleIcon,
     text: 'text-(--color-status-danger)',
   },
   info: {
-    border: 'border-l-4 border-(--color-status-info)',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+    surface: 'border-(--color-status-info)/30 bg-(--color-status-info)/8',
+    icon: InfoIcon,
     text: 'text-(--color-status-info)',
   },
   neutral: {
-    border: 'border-l-4 border-(--color-border)',
-    icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/></svg>',
+    surface: 'border-(--color-border) bg-(--color-surface-raised)',
+    icon: InfoIcon,
     text: 'text-(--color-muted-foreground)',
   },
 };
@@ -45,7 +47,6 @@ export interface AlertProps {
   description?: ReactNode;
   children?: ReactNode;
   className?: string;
-  /** ARIA role. Defaults to "alert" for errors, "status" otherwise. */
   role?: 'alert' | 'status';
 }
 
@@ -58,7 +59,7 @@ export function Alert({
   className,
   role: roleProp,
 }: AlertProps) {
-  const { border, icon, text } = TYPE_STYLES[type];
+  const { surface, icon: Icon, text } = TYPE_STYLES[type];
   const role = roleProp ?? (type === 'error' ? 'alert' : 'status');
   const titleId = id ? `${id}-title` : undefined;
   const descId = id ? `${id}-desc` : undefined;
@@ -68,22 +69,22 @@ export function Alert({
       role={role}
       aria-labelledby={titleId}
       aria-describedby={descId}
-      className={cn(
-        'flex items-start gap-3 rounded-md border border-(--color-border) bg-(--color-surface) p-3.5',
-        border,
-        className,
-      )}
+      className={cn('flex items-start gap-2.5 rounded-lg border px-3.5 py-3 text-sm', surface, className)}
     >
-      <span aria-hidden className="mt-0.5 shrink-0 h-4 w-4">{icon}</span>
-      <div className="flex flex-col gap-0.5">
+      <Icon aria-hidden size={16} className={cn('mt-0.5 shrink-0', text)} />
+      <div className="min-w-0 flex-1 space-y-1">
         {title ? (
-          <p id={titleId} className={cn('text-sm font-medium', text)}>{title}</p>
+          <p id={titleId} className={cn('text-sm font-medium', text)}>
+            {title}
+          </p>
         ) : null}
         {description ? (
-          <p id={descId} className={cn('text-sm text-(--color-muted-foreground)')}>{description}</p>
+          <p id={descId} className="text-sm text-(--color-muted-foreground)">
+            {description}
+          </p>
         ) : null}
+        {children ? <div className="text-(--color-foreground)">{children}</div> : null}
       </div>
-      {children ? <div className="mt-2">{children}</div> : null}
     </div>
   );
 }

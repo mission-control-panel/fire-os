@@ -1,15 +1,15 @@
 import { Card, MetricRow } from '../../ui';
 import { formatCurrency, formatPercentage, localISODate } from '../../../lib/formatters';
 import { calculateGoalProgress } from '../../../modules/dashboard/goal-tracker';
-import { fiProgress, floatIndicator, sipStatus, totalNetWorth } from '../../../modules/dashboard/kpis';
-import { projectDefaultRetirement } from '../../../modules/retirement/retirement-engine';
-import { portfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
+import { fiProgress, floatIndicator, sipStatus, totalNetWorth, type TotalNetWorthKPI } from '../../../modules/dashboard/kpis';
+import { projectDefaultRetirement, type RetirementProjection } from '../../../modules/retirement/retirement-engine';
+import { portfolioSafetyReport, type PortfolioSafetyReport } from '../../../modules/financial-safety/safety-engine';
 import type { FireOSState, Goal } from '../../../types/state';
 import { resolveAssumptions } from '../../../types/portfolio';
 
 const TONE_CLASS = {
-  positive: 'text-(--color-accent)',
-  negative: 'text-(--color-destructive)',
+  positive: 'text-(--color-status-positive)',
+  negative: 'text-(--color-status-danger)',
   neutral: 'text-(--color-foreground)',
 } as const;
 
@@ -18,12 +18,19 @@ function toneFor(value: number | null): keyof typeof TONE_CLASS {
   return value >= 0 ? 'positive' : 'negative';
 }
 
-/** Dense single-line KPI band: one row per metric, tabular figures, hairline
- *  dividers. Replaces the hero-metric card grid. */
-export function KpiRow({ state }: { state: FireOSState }) {
-  const nw = totalNetWorth(state);
+/** Dense single-line KPI band: one row per metric, tabular figures, hairline dividers. */
+export function KpiRow({
+  state,
+  netWorth: providedNw,
+  fi: providedFi,
+}: {
+  state: FireOSState;
+  netWorth?: TotalNetWorthKPI;
+  fi?: ReturnType<typeof fiProgress>;
+}) {
+  const nw = providedNw ?? totalNetWorth(state);
   const sip = sipStatus(state);
-  const fi = fiProgress(state);
+  const fi = providedFi ?? fiProgress(state);
   const nifty = floatIndicator(state);
 
   const rows = [
@@ -31,26 +38,27 @@ export function KpiRow({ state }: { state: FireOSState }) {
       label: 'Total Net Worth',
       value: formatCurrency(nw.netWorth, 0),
       detail: nw.valuation.hasUnknownValues
-        ? `${nw.valuation.coveragePercent!.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` • ${nw.valuation.staleHoldings} stale` : ''} • ${nw.valuation.unpricedHoldings} unpriced`
-        : `Assets ${formatCurrency(nw.assets, 0)} • Liabilities ${formatCurrency(nw.liabilities, 0)}`,
+        ? `${nw.valuation.coveragePercent!.toFixed(0)}% priced${nw.valuation.staleHoldings ? ` · ${nw.valuation.staleHoldings} stale` : ''} · ${nw.valuation.unpricedHoldings} unpriced`
+        : `Assets ${formatCurrency(nw.assets, 0)} · Liabilities ${formatCurrency(nw.liabilities, 0)}`,
       tone: 'neutral' as const,
     },
     {
       label: 'SIP P&L',
       value: sip.totalPL === null ? 'Not yet priced' : formatCurrency(sip.totalPL, 0),
       detail: sip.valuation.hasUnknownValues
-        ? `${sip.valuation.coveragePercent!.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` • ${sip.valuation.staleHoldings} stale` : ''} • ${sip.valuation.unpricedHoldings} unpriced`
-        : `Invested ${formatCurrency(sip.totalInvested, 0)} • Current ${formatCurrency(sip.totalCurrentValue, 0)}`,
+        ? `${sip.valuation.coveragePercent!.toFixed(0)}% priced${sip.valuation.staleHoldings ? ` · ${sip.valuation.staleHoldings} stale` : ''} · ${sip.valuation.unpricedHoldings} unpriced`
+        : `Invested ${formatCurrency(sip.totalInvested, 0)} · Current ${formatCurrency(sip.totalCurrentValue, 0)}`,
       tone: toneFor(sip.totalPL),
     },
     {
       label: 'SIP XIRR',
       value: sip.totalXIRR === null ? 'Not yet priced' : formatPercentage(sip.totalXIRR, 1),
-      detail: sip.totalXIRRProvenance === 'actual-ledger'
-        ? 'Actual ledger flows'
-        : sip.totalXIRRProvenance === 'estimated-sip'
-          ? 'Estimated from SIP schedule'
-          : 'Insufficient current, linked data',
+      detail:
+        sip.totalXIRRProvenance === 'actual-ledger'
+          ? 'Actual ledger flows'
+          : sip.totalXIRRProvenance === 'estimated-sip'
+            ? 'Estimated from SIP schedule'
+            : 'Insufficient current, linked data',
       tone: toneFor(sip.totalXIRR),
     },
     {
@@ -59,8 +67,8 @@ export function KpiRow({ state }: { state: FireOSState }) {
       detail: fi.targetSet
         ? (fi.fiTarget ?? 0) > 0
           ? fi.yearsRemaining === null
-            ? 'Years remaining: not yet achieved'
-            : 'Financial independence achieved'
+            ? 'Not yet achieved'
+            : 'Target achieved'
           : 'FI target set to ₹0'
         : 'No FI target set',
       tone: 'neutral' as const,
@@ -75,7 +83,7 @@ export function KpiRow({ state }: { state: FireOSState }) {
 
   return (
     <Card className="p-0">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid divide-y divide-(--color-border) sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-5 lg:divide-x">
         {rows.map((row) => (
           <MetricRow
             key={row.label}
@@ -90,65 +98,92 @@ export function KpiRow({ state }: { state: FireOSState }) {
 }
 
 /** Read-only FIRE projection using the same pure engine shared with the assistant. */
-export function RetirementReadinessCard({ state }: { state: FireOSState }) {
-  const netWorth = totalNetWorth(state);
+export function RetirementReadinessCard({
+  state,
+  netWorth: providedNw,
+  projection: providedProjection,
+}: {
+  state: FireOSState;
+  netWorth?: TotalNetWorthKPI;
+  projection?: RetirementProjection;
+}) {
+  const netWorth = providedNw ?? totalNetWorth(state);
   const age = Number.isFinite(state.profile.age) && state.profile.age > 0 ? state.profile.age : 30;
   const monthlyContribution = Object.values(state.sip).reduce(
     (sum, fund) => sum + (Number.isFinite(fund.monthlyAmount) ? Math.max(0, fund.monthlyAmount) : 0),
     0,
   );
   const assumptions = resolveAssumptions(state.profile);
-  const projection = projectDefaultRetirement({
-    ...netWorth.breakdown,
-    liabilities: netWorth.liabilities,
-    currentAge: age,
-    monthlyExpenses: Math.max(0, state.profile.monthlyExpenses || 0) * 12,
-    monthlyContribution,
-    taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
-    dataComplete: !netWorth.valuation.hasUnknownValues,
-    assumptions,
-    retirementAge: state.profile.retirementAge ?? undefined,
-    lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
-  });
-  const label = projection.status === 'projected'
-    ? 'On track under assumptions'
-    : projection.status === 'already-retired'
-      ? 'Already retired'
-      : projection.status === 'unreachable'
-        ? 'Shortfall under assumptions'
-        : 'Not yet projected';
-  const detail = projection.requiredCorpusAtRetirement !== null
-    ? `Eligible ${formatCurrency(projection.corpus.netFireEligibleCorpus, 0)} • Required ${formatCurrency(projection.requiredCorpusAtRetirement, 0)}`
-    : netWorth.valuation.hasUnknownValues
-      ? 'Refresh stale or missing valuations'
-      : 'Set positive monthly expenses to project';
+  const projection =
+    providedProjection ??
+    projectDefaultRetirement({
+      ...netWorth.breakdown,
+      liabilities: netWorth.liabilities,
+      currentAge: age,
+      monthlyExpenses: Math.max(0, state.profile.monthlyExpenses || 0) * 12,
+      monthlyContribution,
+      taxRate: Math.min(0.99, Math.max(0, (state.profile.taxSlabRate || 0) / 100)),
+      dataComplete: !netWorth.valuation.hasUnknownValues,
+      assumptions,
+      retirementAge: state.profile.retirementAge ?? undefined,
+      lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
+    });
+  const label =
+    projection.status === 'projected'
+      ? 'On track under assumptions'
+      : projection.status === 'already-retired'
+        ? 'Already retired'
+        : projection.status === 'unreachable'
+          ? 'Shortfall under assumptions'
+          : 'Not yet projected';
+  const detail =
+    projection.requiredCorpusAtRetirement !== null
+      ? `Eligible ${formatCurrency(projection.corpus.netFireEligibleCorpus, 0)} · Required ${formatCurrency(projection.requiredCorpusAtRetirement, 0)}`
+      : netWorth.valuation.hasUnknownValues
+        ? 'Refresh stale or missing valuations'
+        : 'Set positive monthly expenses to project';
   return (
     <Card className="flex h-full flex-col gap-1.5">
-      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Retirement outlook</p>
-      <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{label}</p>
-      <p className="text-sm text-(--color-muted-foreground)">{detail}</p>
-      <p className="mt-auto text-xs text-(--color-muted-foreground)">Estimate only • {Math.round(assumptions.expectedReturn * 100)}% return, {Math.round(assumptions.inflation * 100)}% inflation, {Math.round(assumptions.withdrawalRate * 100)}% withdrawal{projection.uncertainty === 'insufficient-data' ? ' • partial data' : ''}</p>
+      <p className="text-xs font-medium text-(--color-muted-foreground)">Retirement outlook</p>
+      <p className="font-(--font-display) text-lg font-bold tracking-tight text-(--color-foreground)">{label}</p>
+      <p className="text-sm text-(--color-muted-foreground) tabular-nums">{detail}</p>
+      <p className="mt-auto text-xs text-(--color-muted-foreground) tabular-nums">
+        Estimate only · {Math.round(assumptions.expectedReturn * 100)}% return, {Math.round(assumptions.inflation * 100)}% inflation,{' '}
+        {Math.round(assumptions.withdrawalRate * 100)}% withdrawal
+        {projection.uncertainty === 'insufficient-data' ? ' · partial data' : ''}
+      </p>
     </Card>
   );
 }
 
 /** Shared emergency-liquidity and allocation-drift result, kept read-only. */
-export function SafetyReadinessCard({ state }: { state: FireOSState }) {
-  const report = portfolioSafetyReport(state);
-  const runway = report.liquidity.runwayMonths === null
-    ? 'No runway data'
-    : `${Math.floor(report.liquidity.runwayMonths)} months`;
-  const crash = report.crash.status === 'available'
-    ? `Crash fund ${formatCurrency(report.crash.crashFund ?? 0, 0)}`
-    : 'Crash deployment unavailable';
-  const drift = report.allocation.status === 'available'
-    ? report.allocation.recommendations.length > 0 ? `${report.allocation.recommendations.length} drift action(s)` : 'Within target bands'
-    : 'Allocation data incomplete';
+export function SafetyReadinessCard({
+  state,
+  safety: providedSafety,
+}: {
+  state: FireOSState;
+  safety?: PortfolioSafetyReport;
+}) {
+  const report = providedSafety ?? portfolioSafetyReport(state);
+  const runway =
+    report.liquidity.runwayMonths === null ? 'No runway data' : `${Math.floor(report.liquidity.runwayMonths)} months`;
+  const crash =
+    report.crash.status === 'available'
+      ? `Crash fund ${formatCurrency(report.crash.crashFund ?? 0, 0)}`
+      : 'Crash deployment unavailable';
+  const drift =
+    report.allocation.status === 'available'
+      ? report.allocation.recommendations.length > 0
+        ? `${report.allocation.recommendations.length} drift action(s)`
+        : 'Within target bands'
+      : 'Allocation data incomplete';
   return (
     <Card className="flex h-full flex-col gap-1.5">
-      <p className="text-[11px] font-semibold tracking-widest text-(--color-muted-foreground) uppercase">Safety runway</p>
-      <p className="text-lg font-bold tracking-tight text-(--color-foreground)">{runway}</p>
-      <p className="text-sm text-(--color-muted-foreground)">{crash} • {drift}</p>
+      <p className="text-xs font-medium text-(--color-muted-foreground)">Safety runway</p>
+      <p className="font-(--font-display) text-lg font-bold tracking-tight text-(--color-foreground)">{runway}</p>
+      <p className="text-sm text-(--color-muted-foreground) tabular-nums">
+        {crash} · {drift}
+      </p>
       <p className="mt-auto text-xs text-(--color-muted-foreground)">Preserves a 12-month reserve; recommendations only.</p>
     </Card>
   );

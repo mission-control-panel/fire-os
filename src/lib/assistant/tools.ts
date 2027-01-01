@@ -6,8 +6,10 @@
 import type { FireOSState } from '../../types/state';
 import { totalNetWorth } from '../../modules/dashboard/kpis';
 import { portfolioSafetyReport } from '../../modules/financial-safety/safety-engine';
+import { assessInsuranceNeeds, goalShortfallForInsurance, safeInsuranceSum } from '../../modules/insurance/insurance-planning';
 import { projectDefaultRetirement } from '../../modules/retirement/retirement-engine';
 import { planGoal } from '../../modules/plan/goal-planning';
+import { resolveAssumptions } from '../../types/portfolio';
 import { localISODate } from '../formatters';
 
 export const ASSISTANT_TOOL_NAMES = [
@@ -48,32 +50,70 @@ export function runAssistantTool(state: FireOSState, tool: string): ToolResult {
       } };
     case 'retirement_projection': {
       const monthlyExpenses = num(state.profile.monthlyExpenses);
+      const assumptions = resolveAssumptions(state.profile);
       const projection = projectDefaultRetirement({
-        ...breakdown, liabilities: valuation.hasUnknownValues ? 0 : liabilities,
+        ...breakdown,
+        liabilities: valuation.hasUnknownValues ? 0 : liabilities,
         currentAge: num(state.profile.age) > 0 ? num(state.profile.age) : 30,
         monthlyExpenses: monthlyExpenses * 12,
         monthlyContribution: Object.values(state.sip).reduce((s, f) => s + num(f.monthlyAmount), 0),
         taxRate: Math.min(0.99, Math.max(0, num(state.profile.taxSlabRate) / 100)),
         dataComplete: !valuation.hasUnknownValues,
+        assumptions,
         retirementAge: state.profile.retirementAge ?? undefined,
         lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
       });
-      return { tool: 'retirement_projection', ok: projection.status !== 'unavailable', provenance, data: { status: projection.status, uncertainty: projection.uncertainty } };
+      return {
+        tool: 'retirement_projection',
+        ok: projection.status !== 'unavailable',
+        provenance,
+        data: {
+          status: projection.status,
+          uncertainty: projection.uncertainty,
+          yearsToRetirement: projection.yearsToRetirement,
+          fireEligibleCorpus: projection.corpus.netFireEligibleCorpus,
+          requiredCorpusAtRetirement: projection.requiredCorpusAtRetirement,
+          projectedCorpusAtRetirement: projection.projectedCorpusAtRetirement,
+          shortfallAtRetirement: projection.shortfallAtRetirement,
+          assumptions,
+        },
+      };
     }
     case 'goals_progress':
       return { tool: 'goals_progress', ok: true, provenance, data: {
-        goals: state.goals.map((g) => ({ id: g.id, kind: g.kind, ...planGoal(g) })),
+        goals: state.goals.map((g) => ({ id: g.id, name: g.name, kind: g.kind, ...planGoal(g) })),
       } };
     case 'insurance_gap': {
-      const income = num(state.profile.monthlyIncome) * 12;
-      const termTarget = Math.max(income * 10, 10_000_000);
-      const healthTarget = (state.insurance.health.familySize || 1) <= 2 ? 2_000_000 : 5_000_000;
-      return { tool: 'insurance_gap', ok: income > 0, provenance, data: {
-        termCover: num(state.insurance.termLife.currentCover), termTarget,
-        termGap: Math.max(0, termTarget - num(state.insurance.termLife.currentCover)),
-        healthCover: num(state.insurance.health.currentCover), healthTarget,
-        healthGap: Math.max(0, healthTarget - num(state.insurance.health.currentCover)),
-      } };
+      const annualIncome = num(state.profile.monthlyIncome) * 12;
+      const familySize = Math.max(1, state.insurance.health.familySize || 1);
+      const needs = assessInsuranceNeeds({
+        annualIncome,
+        dependents: Math.max(0, familySize - 1),
+        outstandingDebt: safeInsuranceSum(Object.values(state.liabilities ?? {}).map((l) => Math.max(0, l.amount || 0))),
+        futureGoalShortfall: goalShortfallForInsurance(state),
+        accessibleAssets: safety.liquidity.status === 'available' ? safety.liquidity.accessibleValue : null,
+        familySize,
+        currentTermCover: num(state.insurance.termLife.currentCover),
+        currentHealthCover: num(state.insurance.health.currentCover),
+        legacyTermExpiryDate: state.insurance.termLife.expiryDate,
+        legacyHealthExpiryDate: state.insurance.health.expiryDate,
+        policies: state.insurance.policies,
+      });
+      return {
+        tool: 'insurance_gap',
+        ok: annualIncome > 0 || needs.currentTermCover > 0 || needs.currentHealthCover > 0,
+        provenance: { source: 'fire-os insurance planning engine (same as /insurance)', valuationStatus: needs.status === 'available' ? 'complete' : 'partial' },
+        data: {
+          status: needs.status,
+          termCover: needs.currentTermCover,
+          termTarget: needs.requiredTermCover ?? 0,
+          termGap: needs.termGap ?? 0,
+          healthCover: needs.currentHealthCover,
+          healthTarget: needs.requiredHealthCover,
+          healthGap: needs.healthGap,
+          assumptions: needs.assumptions,
+        },
+      };
     }
     case 'todos_list': {
       const today = localISODate();

@@ -8,6 +8,7 @@ import {
   type AuthCoordinatorPort,
   type AuthSessionControllerDependencies,
 } from './auth-session-controller';
+import { authAuthenticatedStore, syncStatusStore } from '../core/stores';
 
 function createDependencies(overrides: Partial<AuthSessionControllerDependencies> = {}) {
   let listener: ((session: AuthSession) => void) | undefined;
@@ -108,5 +109,52 @@ describe('AuthSessionController', () => {
     expect(dependencies.showAuthScreen).toHaveBeenCalledOnce();
     expect(dependencies.authCoordinator.signOut).not.toHaveBeenCalled();
     expect(logoutButton.style.display).toBe('none');
+  });
+
+  it('switches logout button to Logout and marks authenticated when signed in', async () => {
+    const logoutButton = { textContent: 'Sign in', style: { display: 'none' } };
+    vi.stubGlobal('document', {
+      getElementById: (id: string) => id === 'logout-btn' ? logoutButton : null,
+      querySelector: () => null,
+      dispatchEvent: vi.fn(),
+    });
+    const user = { uid: 'user-1', email: 'u@example.com' } as AuthSession['user'];
+    const { controller, dependencies, notify } = createDependencies();
+
+    controller.start();
+    notify({ generation: 1, user });
+    await vi.waitFor(() => expect(dependencies.portfolioSession.setSyncCoordinator).toHaveBeenCalledOnce());
+
+    expect(controller.isGuestSessionActive).toBe(false);
+    expect(authAuthenticatedStore.get()).toBe(true);
+    expect(logoutButton.textContent).toBe('Logout');
+    expect(logoutButton.style.display).toBe('block');
+  });
+
+  it('keeps authenticated state and flags sync error if Firestore load fails', async () => {
+    const logoutButton = { textContent: 'Sign in', style: { display: 'none' } };
+    const saveCloudButton = { disabled: false, classList: { toggle: vi.fn() } };
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubGlobal('document', {
+      getElementById: (id: string) =>
+        id === 'logout-btn' ? logoutButton : id === 'save-cloud-btn' ? saveCloudButton : null,
+      querySelector: () => null,
+    });
+    const user = { uid: 'user-1' } as AuthSession['user'];
+    const { controller, dependencies, notify } = createDependencies({
+      loadPortfolio: vi.fn(async () => {
+        throw new Error('permission-denied');
+      }),
+    });
+
+    controller.start();
+    notify({ generation: 1, user });
+    await vi.waitFor(() => expect(syncStatusStore.get()).toBe('error'));
+
+    expect(authAuthenticatedStore.get()).toBe(true);
+    expect(logoutButton.textContent).toBe('Logout');
+    expect(saveCloudButton.disabled).toBe(true);
+    expect(dependencies.hideAuthScreen).toHaveBeenCalledOnce();
+    errorSpy.mockRestore();
   });
 });

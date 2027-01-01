@@ -36,10 +36,12 @@ describe('assistant deterministic tools (FIRE26-21)', () => {
     const r = runAssistantTool(makeState(), 'delete_portfolio');
     expect(r.ok).toBe(false);
   });
-  it('insurance gap uses the documented targets', () => {
+  it('insurance gap delegates to the shared insurance planning engine', () => {
     const r = runAssistantTool(makeState(), 'insurance_gap');
-    expect(r.data.termTarget).toBe(24_000_000); // 10x annual income (2.4M x 10)
-    expect(r.data.healthTarget).toBe(2_000_000);
+    expect(r.ok).toBe(true);
+    expect(Number(r.data.termTarget)).toBeGreaterThanOrEqual(24_000_000);
+    expect(r.data.healthTarget).toBe(1_000_000);
+    expect(r.provenance.source).toContain('/insurance');
   });
   it('todos_list returns open tasks with ids and overdue count, without mutating state', () => {
     const s = makeState();

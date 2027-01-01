@@ -75,11 +75,11 @@ export function AppLayout() {
           <Sidebar navId="mobile-primary-navigation" />
         </details>
 
-        <aside className="sticky top-[53px] hidden h-[calc(100vh-53px)] w-60 shrink-0 self-start overflow-y-auto lg:block">
+        <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 self-start overflow-y-auto border-r border-(--color-border) lg:block">
           <Sidebar navId="desktop-primary-navigation" />
         </aside>
 
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <main className="mx-auto w-full max-w-[1280px] min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <ErrorBoundary>
             <Outlet />
           </ErrorBoundary>

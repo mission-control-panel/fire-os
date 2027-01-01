@@ -11,11 +11,14 @@ import { cn } from './cn';
 export type StatusBadgeVariant = 'positive' | 'warning' | 'danger' | 'info' | 'neutral';
 
 const VARIANTS: Record<StatusBadgeVariant, string> = {
-  positive: 'bg-(--color-status-positive)/10 text-(--color-status-positive)',
-  warning: 'bg-(--color-status-warning)/10 text-(--color-status-warning)',
-  danger: 'bg-(--color-status-danger)/10 text-(--color-status-danger)',
-  info: 'bg-(--color-status-info)/10 text-(--color-status-info)',
-  neutral: 'bg-(--color-muted) text-(--color-muted-foreground)',
+  positive:
+    'border-(--color-status-positive)/25 bg-(--color-status-positive)/10 text-(--color-status-positive)',
+  warning:
+    'border-(--color-status-warning)/25 bg-(--color-status-warning)/10 text-(--color-status-warning)',
+  danger:
+    'border-(--color-status-danger)/25 bg-(--color-status-danger)/10 text-(--color-status-danger)',
+  info: 'border-(--color-status-info)/25 bg-(--color-status-info)/10 text-(--color-status-info)',
+  neutral: 'border-(--color-border) bg-(--color-muted)/60 text-(--color-muted-foreground)',
 };
 
 export interface StatusBadgeProps {
@@ -28,8 +31,7 @@ export function StatusBadge({ variant = 'neutral', className, children }: Status
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium',
-        'border-transparent',
+        'inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
         VARIANTS[variant],
         className,
       )}
