@@ -38,13 +38,26 @@ export function FireNarrativeWidget({ state }: { state: FireOSState }) {
     lifeExpectancy: state.profile.lifeExpectancy ?? undefined,
   });
   const fi = fiProgress(state);
-  const coast = calculateCoastFire(
-    netWorth.netWorth,
-    fi.fiTarget ?? 0,
-    assumptions.expectedReturn,
-    age,
-    state.profile.retirementAge ?? 60,
-  );
+  const fiTarget = fi.fiTarget;
+  const retirementAge = state.profile.retirementAge ?? 60;
+  const coast =
+    fiTarget !== null &&
+    Number.isFinite(fiTarget) &&
+    fiTarget > 0 &&
+    Number.isFinite(netWorth.netWorth) &&
+    netWorth.netWorth >= 0 &&
+    Number.isFinite(assumptions.expectedReturn) &&
+    assumptions.expectedReturn > -1 &&
+    Number.isFinite(retirementAge) &&
+    retirementAge >= age
+      ? calculateCoastFire(
+          netWorth.netWorth,
+          fiTarget,
+          assumptions.expectedReturn,
+          age,
+          retirementAge,
+        )
+      : null;
 
   const label = projection.status === 'projected'
     ? 'On track under assumptions'
@@ -69,7 +82,7 @@ export function FireNarrativeWidget({ state }: { state: FireOSState }) {
   }
 
   // Coast age
-  if (coast.coastAge !== null) {
+  if (coast !== null && coast.coastAge !== null) {
     detailPieces.push(
       `Coast FIRE at ${coast.coastAge.toFixed(1)} years • ${(coast.yearsToCoast ?? 0).toFixed(0)} years to coast`,
     );

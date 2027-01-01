@@ -4,7 +4,7 @@
   "description": "A comprehensive personal finance dashboard for FIRE (Financial Independence, Retire Early) planning with TypeScript + Vite. Track investments, simulate market crashes, calculate retirement timelines, and manage tax-efficient strategies.",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --host 0.0.0.0 --port 3000",
     "dev:ui": "vite",
     "build": "tsc --noEmit && vite build",
     "postbuild": "node scripts/prerender-routes.mjs",
